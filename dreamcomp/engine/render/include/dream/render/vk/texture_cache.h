@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,6 +36,7 @@ public:
     // Points the cache at the guest's video and palette memory. Both are borrowed, not copied.
     void set_memory(const std::uint8_t* vram, std::size_t vram_size,
                     const std::uint32_t* palette_ram, PaletteFormat palette_format);
+    std::span<const std::uint8_t> vram() const { return {vram_, vram_size_}; }
     // Drops everything, for instance after the guest rewrites palette memory.
     void invalidate();
     // Re-reads palette memory and drops everything only if it actually changed. A title rewrites
@@ -118,6 +120,7 @@ private:
         VkDescriptorSet set = VK_NULL_HANDLE;
         HostBuffer staging;
         TextureInfo info;
+        bool host_atlas = false;
         std::uint64_t last_frame = 0;
     };
     // Per hardware key: what the key needs to know before the texture is decoded (dreamcomp).
@@ -148,7 +151,7 @@ private:
     VkDeviceSize stage_used_ = 0;
 
     void free_entry(Entry& e);
-    VkSampler sampler_for(std::uint32_t tsp, bool tiled);
+    VkSampler sampler_for(std::uint32_t tsp, bool tiled, bool mipmapped = false);
     // `width` x `height` is the image uploaded, which for a pack replacement is not the guest's
     // size; `entry.info` keeps the guest's, which is what invalidation needs.
     // `mips` (dreamcomp): the smaller levels of a mipmapped texture, each half the last.

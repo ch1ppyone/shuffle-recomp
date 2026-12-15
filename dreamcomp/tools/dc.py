@@ -177,8 +177,7 @@ def cmd_setup(a) -> int:
     for line in from_toml.splitlines():
         if line.strip().startswith("sha1_1st_read"):
             want = line.split("=", 1)[1].split("#")[0].strip().strip('"')
-    # Only the boot executable is extracted: the translator needs it at build time, and at run
-    # time everything else is read off the disc image itself.
+    # Build inputs stay local. Players supply their own disc at runtime.
     sys.path.insert(0, os.path.join(ROOT, "engine", "tools", "dcdisc"))
     from dcdisc import open_image
     from dcdisc.ipbin import parse_ipbin, read_ipbin
@@ -186,7 +185,11 @@ def cmd_setup(a) -> int:
     from dcdisc.scramble import descramble
     with open_image(disc) as img:
         ip = parse_ipbin(read_ipbin(img))
-        data = Iso9660(img).read_path(ip.boot_filename)
+        fs = Iso9660(img)
+        data = fs.read_path(ip.boot_filename)
+        import re
+        names = set(re.findall(r'(?m)^file\s*=\s*"\.\./extracted/disc/fs/SUBPROG/([A-Za-z0-9_]+[.]BIN)"', from_toml))
+        overlays = {name: fs.read_path("SUBPROG/" + name) for name in names}
     if ip.hardware_id.startswith("SEGA SEGAKATANA") is False:
         print(f"warning: IP.BIN hardware id is {ip.hardware_id!r}")
     got = hashlib.sha1(data).hexdigest()
@@ -201,6 +204,13 @@ def cmd_setup(a) -> int:
           f"{len(data)} bytes -> {boot}")
     if want and got != want:
         sys.exit(f"boot binary SHA-1 {got} does not match this port ({want}): wrong release or revision")
+    if overlays:
+        folder = os.path.join(info["dir"], "extracted", "disc", "fs", "SUBPROG")
+        os.makedirs(folder, exist_ok=True)
+        for name, contents in overlays.items():
+            with open(os.path.join(folder, name), "wb") as target:
+                target.write(contents)
+        print(f"Prepared {len(overlays)} overlays")
     print(f"boot binary verified: sha1 {got}")
     info["local"]["disc"] = disc
     save_local(info)
@@ -261,7 +271,7 @@ def cmd_report(a) -> int:
 # absolute against the caller's directory first.
 FILE_FLAGS = {"--suggest-config", "--profile", "--wav", "--report", "--dump-ta", "--dump-vram",
               "--dump-flash", "--dump-aram", "--sample-file", "--settings", "--vmu", "--bindings",
-              "--texture-pack", "--dump-textures", "--mod", "--disc", "--flash", "--capture-dir"}
+              "--texture-pack", "--dump-textures", "--disc", "--flash", "--capture-dir"}
 
 
 def absolute_file_args(extra):

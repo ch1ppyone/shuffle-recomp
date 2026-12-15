@@ -194,7 +194,32 @@ s32 dsp_unpack(u16 val) {
 
 // ---- Channel -----------------------------------------------------------------------------------
 
+// Sonic Shuffle's SMLT in SNDSYS.MDT assigns fixed regions to sample
+// banks, while the sequencer freely reuses hardware channels between notes.
+namespace {
+struct ShuffleLevels {
+    static int read(const char* name) {
+        const auto* value = std::getenv(name);
+        return value ? std::clamp(std::atoi(value), 0, 100) : 100;
+    }
+    int music = read("SS_MUSIC"), effects = read("SS_EFFECTS"), voices = read("SS_VOICES");
+
+    int level(u32 address, int channel, unsigned format, unsigned length, bool looping) const {
+        // SOSB 0..4 and the mono ADX speech ring used by the event player.
+        if ((address >= 0x170500 && address < 0x1d6500) ||
+            (channel == 48 && address == 0x1fbfc0 && format == 0 && looping && length == 8192))
+            return voices;
+        // SMPB 2 is the score, 3 and 4 hold jingles.
+        if (address >= 0x70000 && address < 0x158000)
+            return music;
+        return effects;
+    }
+};
+}  // namespace
+
 struct Mixer::Channel {
+    ShuffleLevels levels;
+    int gain = 100;
     Mixer* mixer = nullptr;
     ChannelRegs* ccd = nullptr;
     int number = 0;
@@ -626,6 +651,12 @@ struct Mixer::Channel {
                          number, static_cast<unsigned>(ccd->PCMS), static_cast<unsigned>(ccd->LPCTL),
                          ca0, loop.LSA, loop.LEA, s00, s10, fp0, aeg0, st0,
                          static_cast<unsigned>(ccd->TL), FEG.active ? 1 : 0, oLeft, oRight, oDsp);
+        // Scale both the dry signal and its send. Muted voices still advance.
+        if (gain != 100) {
+            oLeft = oLeft * gain / 100;
+            oRight = oRight * gain / 100;
+            oDsp = oDsp * gain / 100;
+        }
         *VolMix.DSPOut += oDsp;
         mixl += oLeft;
         mixr += oRight;
@@ -659,6 +690,7 @@ struct Mixer::Channel {
         adpcm.in_loop = false;
         s0 = 0;
         (this->*step_stream_initial)();
+        gain = levels.level(SA, number, ccd->PCMS, loop.LEA, ccd->LPCTL);
         ++mixer->key_ons;
     }
     void key_off() {

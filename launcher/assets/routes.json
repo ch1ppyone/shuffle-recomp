@@ -1,0 +1,951 @@
+{
+  "play": [
+    "Game",
+    "Main Menu",
+    {},
+    []
+  ],
+  "menu0": [
+    "Game",
+    "Versus Setup",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down"
+    ]
+  ],
+  "menu1": [
+    "Game",
+    "Story Setup",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "menu2": [
+    "Game",
+    "Game Results",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right"
+    ]
+  ],
+  "menu3": [
+    "Game",
+    "Rankings",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "menu4": [
+    "Game",
+    "Tutorial",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "menu5": [
+    "Game",
+    "Sonic's Room",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "menu6": [
+    "Game",
+    "Void",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "menu7": [
+    "Game",
+    "Versus",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "menu8": [
+    "Game",
+    "Movie",
+    {},
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "board1": [
+    "Boards",
+    "Emerald Coast",
+    {},
+    []
+  ],
+  "board2": [
+    "Boards",
+    "Firebird",
+    {},
+    [
+      "right"
+    ]
+  ],
+  "board3": [
+    "Boards",
+    "Nature Zone",
+    {},
+    [
+      "right",
+      "right"
+    ]
+  ],
+  "board4": [
+    "Boards",
+    "Riot Train",
+    {},
+    [
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "board5": [
+    "Boards",
+    "4th Dimension",
+    {},
+    [
+      "right",
+      "right",
+      "right",
+      "right"
+    ]
+  ],
+  "EVP00": [
+    "Story",
+    "Event 00",
+    {
+      "SS_EVENT_INDEX": "0"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP01": [
+    "Story",
+    "Event 01",
+    {
+      "SS_EVENT_INDEX": "1"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP02": [
+    "Story",
+    "Event 02",
+    {
+      "SS_EVENT_INDEX": "2"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP03": [
+    "Story",
+    "Event 03",
+    {
+      "SS_EVENT_INDEX": "3"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP04": [
+    "Story",
+    "Event 04",
+    {
+      "SS_EVENT_INDEX": "4"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP05": [
+    "Story",
+    "Event 05",
+    {
+      "SS_EVENT_INDEX": "5"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP06": [
+    "Story",
+    "Event 06",
+    {
+      "SS_EVENT_INDEX": "6"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP07": [
+    "Story",
+    "Event 07",
+    {
+      "SS_EVENT_INDEX": "7"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP08": [
+    "Story",
+    "Event 08",
+    {
+      "SS_EVENT_INDEX": "8"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP09": [
+    "Story",
+    "Event 09",
+    {
+      "SS_EVENT_INDEX": "9"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP10": [
+    "Story",
+    "Event 10",
+    {
+      "SS_EVENT_INDEX": "10"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP11": [
+    "Story",
+    "Event 11",
+    {
+      "SS_EVENT_INDEX": "11"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP12": [
+    "Story",
+    "Event 12",
+    {
+      "SS_EVENT_INDEX": "12"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP13": [
+    "Story",
+    "Event 13",
+    {
+      "SS_EVENT_INDEX": "13"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP14": [
+    "Story",
+    "Event 14",
+    {
+      "SS_EVENT_INDEX": "14"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP15": [
+    "Story",
+    "Event 15",
+    {
+      "SS_EVENT_INDEX": "15"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "EVP16": [
+    "Story",
+    "Event 16",
+    {
+      "SS_EVENT_INDEX": "16"
+    },
+    [
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ]
+  ],
+  "MG001": [
+    "Mini-games",
+    "MG001",
+    {
+      "SS_MG_GENERAL": "0"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG002": [
+    "Mini-games",
+    "MG002",
+    {
+      "SS_MG_GENERAL": "1"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG003": [
+    "Mini-games",
+    "MG003",
+    {
+      "SS_MG_GENERAL": "2"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG004": [
+    "Mini-games",
+    "MG004",
+    {
+      "SS_MG_GENERAL": "3"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG005": [
+    "Mini-games",
+    "MG005",
+    {
+      "SS_MG_GENERAL": "4"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG006": [
+    "Mini-games",
+    "MG006",
+    {
+      "SS_MG_GENERAL": "5"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG007": [
+    "Mini-games",
+    "MG007",
+    {
+      "SS_MG_GENERAL": "6"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG009": [
+    "Mini-games",
+    "MG009",
+    {
+      "SS_MG_GENERAL": "7"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG010": [
+    "Mini-games",
+    "MG010",
+    {
+      "SS_MG_GENERAL": "8"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG011": [
+    "Mini-games",
+    "MG011",
+    {
+      "SS_MG_GENERAL": "9"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG012": [
+    "Mini-games",
+    "MG012",
+    {
+      "SS_MG_GENERAL": "10"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG013": [
+    "Mini-games",
+    "MG013",
+    {
+      "SS_MG_GENERAL": "11"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG019": [
+    "Mini-games",
+    "MG019",
+    {
+      "SS_MG_GENERAL": "12"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG023": [
+    "Mini-games",
+    "MG023",
+    {
+      "SS_MG_GENERAL": "13"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG024": [
+    "Mini-games",
+    "MG024",
+    {
+      "SS_MG_GENERAL": "14"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG029": [
+    "Mini-games",
+    "MG029",
+    {
+      "SS_MG_GENERAL": "15"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG030": [
+    "Mini-games",
+    "MG030",
+    {
+      "SS_MG_GENERAL": "16"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG032": [
+    "Mini-games",
+    "MG032",
+    {
+      "SS_MG_GENERAL": "17"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG033": [
+    "Mini-games",
+    "MG033",
+    {
+      "SS_MG_GENERAL": "18"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG034": [
+    "Mini-games",
+    "MG034",
+    {
+      "SS_MG_GENERAL": "19"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG035": [
+    "Mini-games",
+    "MG035",
+    {
+      "SS_MG_GENERAL": "20"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG039": [
+    "Mini-games",
+    "MG039",
+    {
+      "SS_MG_GENERAL": "21"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG040": [
+    "Mini-games",
+    "MG040",
+    {
+      "SS_MG_GENERAL": "22"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG042": [
+    "Mini-games",
+    "MG042",
+    {
+      "SS_MG_GENERAL": "23"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG043": [
+    "Mini-games",
+    "MG043",
+    {
+      "SS_MG_GENERAL": "24"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG044": [
+    "Mini-games",
+    "MG044",
+    {
+      "SS_MG_GENERAL": "25"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG045": [
+    "Mini-games",
+    "MG045",
+    {
+      "SS_MG_GENERAL": "26"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG046": [
+    "Mini-games",
+    "MG046",
+    {
+      "SS_MG_GENERAL": "27"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG049": [
+    "Mini-games",
+    "MG049",
+    {
+      "SS_MG_GENERAL": "28"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG051": [
+    "Mini-games",
+    "MG051",
+    {
+      "SS_MG_GENERAL": "29"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG052": [
+    "Mini-games",
+    "MG052",
+    {
+      "SS_MG_GENERAL": "30"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG060": [
+    "Mini-games",
+    "MG060",
+    {
+      "SS_MG_GENERAL": "31"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG101": [
+    "Mini-games",
+    "MG101",
+    {
+      "SS_MG_GENERAL": "32"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG102": [
+    "Mini-games",
+    "MG102",
+    {
+      "SS_MG_GENERAL": "33"
+    },
+    [
+      "down"
+    ]
+  ],
+  "MG103": [
+    "Mini-games",
+    "MG103",
+    {
+      "SS_MG_GENERAL": "34"
+    },
+    [
+      "down"
+    ]
+  ],
+  "SMG21": [
+    "Mini-games",
+    "SMG21",
+    {
+      "SS_MG_SPECIAL": "0"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG22": [
+    "Mini-games",
+    "SMG22",
+    {
+      "SS_MG_SPECIAL": "1"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG31": [
+    "Mini-games",
+    "SMG31",
+    {
+      "SS_MG_SPECIAL": "2"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG32": [
+    "Mini-games",
+    "SMG32",
+    {
+      "SS_MG_SPECIAL": "3"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG51": [
+    "Mini-games",
+    "SMG51",
+    {
+      "SS_MG_SPECIAL": "4"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG52": [
+    "Mini-games",
+    "SMG52",
+    {
+      "SS_MG_SPECIAL": "5"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG71": [
+    "Mini-games",
+    "SMG71",
+    {
+      "SS_MG_SPECIAL": "6"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG72": [
+    "Mini-games",
+    "SMG72",
+    {
+      "SS_MG_SPECIAL": "7"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "SMG81": [
+    "Mini-games",
+    "SMG81",
+    {
+      "SS_MG_SPECIAL": "8"
+    },
+    [
+      "down",
+      "down"
+    ]
+  ],
+  "CMG11": [
+    "Mini-games",
+    "CMG11",
+    {
+      "SS_MG_CLEAR": "0"
+    },
+    [
+      "down",
+      "down",
+      "down"
+    ]
+  ],
+  "CMG21": [
+    "Mini-games",
+    "CMG21",
+    {
+      "SS_MG_CLEAR": "1"
+    },
+    [
+      "down",
+      "down",
+      "down"
+    ]
+  ],
+  "CMG31": [
+    "Mini-games",
+    "CMG31",
+    {
+      "SS_MG_CLEAR": "2"
+    },
+    [
+      "down",
+      "down",
+      "down"
+    ]
+  ],
+  "CMG51": [
+    "Mini-games",
+    "CMG51",
+    {
+      "SS_MG_CLEAR": "4"
+    },
+    [
+      "down",
+      "down",
+      "down"
+    ]
+  ],
+  "CMG71": [
+    "Mini-games",
+    "CMG71",
+    {
+      "SS_MG_CLEAR": "6"
+    },
+    [
+      "down",
+      "down",
+      "down"
+    ]
+  ]
+}

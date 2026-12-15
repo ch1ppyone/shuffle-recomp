@@ -19,8 +19,13 @@
 namespace dream::sh4 {
 namespace {
 
-std::vector<FunctionEntry>& table() {
-    static std::vector<FunctionEntry> t;
+// Different overlay files may share a function prologue, including all its
+// PC-relative loads. Check the loaded image before trusting folded constants.
+struct RegisteredFunction : FunctionEntry {
+    OverlayMatch match;
+};
+std::vector<RegisteredFunction>& table() {
+    static std::vector<RegisteredFunction> t;
     return t;
 }
 
@@ -67,14 +72,18 @@ void flush_fn_cache() noexcept {
 }  // namespace
 
 void register_functions(const FunctionEntry* entries, std::size_t count) noexcept {
+    register_functions(entries, count, nullptr);
+}
+
+void register_functions(const FunctionEntry* entries, std::size_t count, OverlayMatch match) noexcept {
     flush_fn_cache();
     // Keyed by physical address so every RAM alias (P0/P1/P2/P3) of an entry resolves in O(log n).
     auto& t = table();
     for (std::size_t i = 0; i < count; ++i)
-        t.push_back(FunctionEntry{entries[i].address & 0x1FFFFFFFu, entries[i].fn,
+        t.push_back({FunctionEntry{entries[i].address & 0x1FFFFFFFu, entries[i].fn,
                                   entries[i].signature, entries[i].signature_words,
                                   entries[i].end ? entries[i].end & 0x1FFFFFFFu : 0u,
-                                  entries[i].resume});
+                                  entries[i].resume}, match});
     // Signed (overlay) entries sort before the unconditional one at the same address.
     std::sort(t.begin(), t.end(), [](const FunctionEntry& a, const FunctionEntry& b) {
         if (a.address != b.address)
@@ -168,7 +177,7 @@ GuestFn find_function(std::uint32_t address, ::dream::Memory* m) noexcept {
         bool same = true;
         for (std::uint32_t i = 0; same && i < it->signature_words; ++i)
             same = m->read16(address + 2 * i) == it->signature[i];
-        if (same)
+        if (same && (!it->match || it->match(*m)))
             return it->fn;
     }
     return nullptr;
@@ -206,7 +215,7 @@ const FunctionEntry* find_containing(std::uint32_t address, ::dream::Memory* m) 
         bool same = true;
         for (std::uint32_t i = 0; same && i < it->signature_words; ++i)
             same = m->read16(it->address + 2 * i) == it->signature[i];
-        if (same)
+        if (same && (!it->match || it->match(*m)))
             return &*it;
     }
     return nullptr;

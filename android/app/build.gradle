@@ -22,8 +22,8 @@ android {
         applicationId 'dev.ch1ppy.sonicshuffle'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
 
         ndk {
             abiFilters 'arm64-v8a'
@@ -51,6 +51,7 @@ android {
     sourceSets.main {
         // SDL3 for Android is copied into this generated directory by copySdl3JniLib. The Java
         // half of SDLActivity lives in app/src/main/java/org/libsdl/app.
+        assets.srcDirs = ["$buildDir/generated/promptAssets"]
         jniLibs.srcDirs = ["${buildDir}/generated/sdl3JniLibs"]
     }
 
@@ -102,4 +103,15 @@ def copySdl3 = tasks.register('copySdl3JniLib', Copy) {
     from sdl3Lib
     into "${buildDir}/generated/sdl3JniLibs/arm64-v8a"
 }
-tasks.named('preBuild') { dependsOn copySdl3 }
+def copyPrompts = tasks.register('copyPrompts', Sync) {
+    from "$rootDir/launcher/assets/Prompts.png"
+    from "$rootDir/launcher/assets/english-font.png"
+    from "$rootDir/launcher/assets/hd.json"
+    from "$rootDir/game/sonicshuffle.toml"
+    into "$buildDir/generated/promptAssets"
+}
+tasks.named('preBuild') { dependsOn copySdl3, copyPrompts }
+
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

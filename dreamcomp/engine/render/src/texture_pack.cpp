@@ -3,6 +3,7 @@
 // it, so version 1 is frozen.
 #include "dream/render/texture_pack.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -200,6 +201,27 @@ bool texture_hash(const TextureInfo& info, const std::uint8_t* vram, std::size_t
     if (input.empty())
         return false;
     out = xxh64(input.data(), input.size(), 0);
+    return true;
+}
+
+bool small_vq_hash(const TextureInfo& info, const std::uint8_t* vram, std::size_t vram_size,
+                   std::uint64_t& out) {
+    if (!info.vq || info.width != info.height || info.width > 64 || info.width < 8)
+        return false;
+    const unsigned entries = info.width <= 16 ? 16 : info.width == 32 ? (info.mipmapped ? 64 : 32)
+                                                                      : (info.mipmapped ? 256 : 128);
+    if (entries == 256)
+        return false;
+    auto input = texture_hash_input(info, vram, vram_size, nullptr);
+    if (input.empty())
+        return false;
+    const auto indices = input.end() - (info.width / 2) * (info.height / 2);
+    // Never ignore a code actually referenced by this image. A regular VQ texture
+    // using the whole table must keep its original identity.
+    if (*std::max_element(indices, input.end()) >= entries)
+        return false;
+    std::fill(indices - (256 - entries) * 8, indices, 0);
+    out = xxh64(input.data(), input.size());
     return true;
 }
 

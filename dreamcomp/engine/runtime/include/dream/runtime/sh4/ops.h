@@ -2,6 +2,7 @@
 // Emitted code calls these; they are also what the differential harness exercises first.
 #pragma once
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -233,6 +234,47 @@ inline void frchg(Ctx& c) noexcept {
 
 namespace dream::sh4 {
 
+// Guest code branches on NaN signs (e.g. Shuffle at 0x0c0e6546).
+// ARM and x86 disagree on invalid arithmetic such as 0/0 and 0*infinity.
+// Match the x86 indefinite NaN only for newly generated results. Keep NaN
+// operands, signed zeros and bitwise register transfers intact.
+template<class T, class... Args>
+inline T fp_result(T result, Args... inputs) noexcept {
+    if (std::isnan(result)) [[unlikely]] {
+        if ((std::isnan(inputs) || ...)) return result;
+        if constexpr (sizeof(T) == 4)
+            return std::bit_cast<T>(0xffc00000u);
+        else
+            return std::bit_cast<T>(0xfff8000000000000ull);
+    }
+    return result;
+}
+
+template<class T>
+inline T guest_fadd(T a, T b) noexcept {
+    return fp_result(a + b, a, b);
+}
+
+template<class T>
+inline T guest_fsub(T a, T b) noexcept {
+    return fp_result(a - b, a, b);
+}
+
+template<class T>
+inline T guest_fmul(T a, T b) noexcept {
+    return fp_result(a * b, a, b);
+}
+
+template<class T>
+inline T guest_fdiv(T a, T b) noexcept {
+    return fp_result(a / b, a, b);
+}
+
+template<class T>
+inline T guest_fsqrt(T a) noexcept {
+    return fp_result(std::sqrt(a), a);
+}
+
 inline std::uint32_t f2u(float f) noexcept {
     std::uint32_t u;
     std::memcpy(&u, &f, 4);
@@ -313,7 +355,7 @@ inline std::uint32_t ftrc(double d) noexcept {
 // FMAC: FRn = FR0 * FRm + FRn with a single rounding (the SH-4 FMAC is a fused unit). Recorded
 // here as the one place the choice lives (ADR 16); WP1.5 checks it against the interpreter.
 inline float fmac(float fr0, float frm, float frn) noexcept {
-    return std::fmaf(fr0, frm, frn);
+    return fp_result(std::fmaf(fr0, frm, frn), fr0, frm, frn);
 }
 
 // FSCA: FPUL holds an angle as a 16.16 fixed fraction of a turn in its low 16 bits. The result is
@@ -344,7 +386,7 @@ inline void fipr(Ctx& c, unsigned m, unsigned n) noexcept {
     d += static_cast<double>(a[1]) * b[1];
     d += static_cast<double>(a[2]) * b[2];
     d += static_cast<double>(a[3]) * b[3];
-    c.fr[n + 3] = static_cast<float>(d);
+    c.fr[n + 3] = fp_result(static_cast<float>(d), a[0], b[0], a[1], b[1], a[2], b[2], a[3], b[3]);
 }
 
 // FTRV XMTRX,FVn: FV[n] = XMTRX * FV[n], XMTRX being the back bank as a 4x4 column-major matrix.
@@ -358,7 +400,9 @@ inline void ftrv(Ctx& c, unsigned n) noexcept {
         r[i] = static_cast<double>(xm[i]) * x + static_cast<double>(xm[i + 4]) * y +
                static_cast<double>(xm[i + 8]) * z + static_cast<double>(xm[i + 12]) * w;
     }
-    for (unsigned i = 0; i < 4; ++i) c.fr[n + i] = static_cast<float>(r[i]);
+    for (unsigned i = 0; i < 4; ++i)
+        c.fr[n + i] = fp_result(static_cast<float>(r[i]), x, y, z, w, xm[i], xm[i + 4],
+                                xm[i + 8], xm[i + 12]);
 }
 
 // LDS Rm,FPSCR: store, swap banks if FR changed, and program the host rounding/denormal mode.

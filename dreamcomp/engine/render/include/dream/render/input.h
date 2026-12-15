@@ -21,6 +21,8 @@ namespace dream::render {
 // The pad's inputs as things a player binds. The stick directions are separate entries because a
 // keyboard binds four keys to them while a pad binds one axis; the binding layer is where that
 // difference belongs, not the launcher.
+enum class PromptDevice { Keyboard, PlayStation, Xbox, PlayStation3, Xbox360 };
+
 enum class PadControl : unsigned {
     A,
     B,

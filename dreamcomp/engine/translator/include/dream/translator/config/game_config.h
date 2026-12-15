@@ -25,6 +25,7 @@ struct Relocation {
     std::vector<std::uint32_t> resume;
     bool no_fold =
         false;  // read every literal at run time: the copy is a template the program patches
+    std::vector<std::uint32_t> overlay_keys;  // immutable 32-bit words, relative to load base
     bool overlay = false;  // other code occupies `dest` at other times: dispatch checks the bytes
 };
 

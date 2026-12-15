@@ -7,7 +7,8 @@ Offscreen::~Offscreen() {
     destroy();
 }
 
-bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height) {
+bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height,
+                       VkSampleCountFlagBits samples) {
     destroy();
     ctx_ = &ctx;
     extent_ = {width, height};
@@ -25,16 +26,23 @@ bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height) 
         error_ = "could not create the offscreen colour attachment";
         return false;
     }
+    const bool resolve = samples != VK_SAMPLE_COUNT_1_BIT;
+    if (resolve && !multisample_.create(ctx, VK_FORMAT_R8G8B8A8_UNORM, extent_,
+                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                                        VK_IMAGE_ASPECT_COLOR_BIT, samples)) {
+        error_ = "could not allocate multisample colour buffer";
+        return false;
+    }
     const VkFormat depth_format = pick_depth_format(ctx.physical_device());
     if (!depth_.create(ctx, depth_format, extent_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
                        format_has_stencil(depth_format)
                            ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT
-                           : VK_IMAGE_ASPECT_DEPTH_BIT)) {
+                           : VK_IMAGE_ASPECT_DEPTH_BIT, samples)) {
         error_ = "could not create the offscreen depth attachment";
         return false;
     }
 
-    VkAttachmentDescription attachments[2]{};
+    VkAttachmentDescription attachments[3]{};
     attachments[0].format = VK_FORMAT_R8G8B8A8_UNORM;
     attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
     attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -52,11 +60,21 @@ bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height) 
     attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
+    // Resolve into the original single-sample image for presentation and screenshots.
+    if (resolve) {
+        attachments[2] = attachments[0];
+        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[0].samples = attachments[1].samples = samples;
+        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
+    const VkAttachmentReference resolved{2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     const VkAttachmentReference colour_ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     const VkAttachmentReference depth_ref{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
+    subpass.pResolveAttachments = resolve ? &resolved : nullptr;
     subpass.pColorAttachments = &colour_ref;
     subpass.pDepthStencilAttachment = &depth_ref;
     // The copy that follows the render pass reads the colour attachment, so the transfer stage has
@@ -71,7 +89,7 @@ bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height) 
 
     VkRenderPassCreateInfo rpci{};
     rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    rpci.attachmentCount = 2;
+    rpci.attachmentCount = resolve ? 3u : 2u;
     rpci.pAttachments = attachments;
     rpci.subpassCount = 1;
     rpci.pSubpasses = &subpass;
@@ -82,11 +100,12 @@ bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height) 
         return false;
     }
 
-    const VkImageView views[2] = {colour_.view(), depth_.view()};
+    const VkImageView views[3] = {resolve ? multisample_.view() : colour_.view(),
+                                  depth_.view(), colour_.view()};
     VkFramebufferCreateInfo fbci{};
     fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     fbci.renderPass = render_pass_;
-    fbci.attachmentCount = 2;
+    fbci.attachmentCount = resolve ? 3u : 2u;
     fbci.pAttachments = views;
     fbci.width = width;
     fbci.height = height;
@@ -147,6 +166,7 @@ void Offscreen::destroy() {
     framebuffer_ = VK_NULL_HANDLE;
     render_pass_ = VK_NULL_HANDLE;
     readback_.destroy();
+    multisample_.destroy();
     colour_.destroy();
     depth_.destroy();
     have_pixels_ = false;

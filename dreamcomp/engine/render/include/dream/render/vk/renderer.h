@@ -46,7 +46,8 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    bool create(Context& ctx, VkRenderPass render_pass);
+    bool create(Context& ctx, VkRenderPass render_pass,
+                VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
     // Points the renderer at the guest's video and palette memory so textures can be decoded.
     void set_memory(const std::uint8_t* vram, std::size_t vram_size,
                     const std::uint32_t* palette_ram, PaletteFormat palette_format);
@@ -124,6 +125,7 @@ private:
     VkPipelineCache pipeline_cache_ = VK_NULL_HANDLE;
     std::string pipeline_cache_path_;
 
+    VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     Context* ctx_ = nullptr;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     VkShaderModule vs_ = VK_NULL_HANDLE, fs_ = VK_NULL_HANDLE;

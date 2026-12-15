@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +38,21 @@ constexpr std::uint32_t isp_cull_mode(std::uint32_t isp) {
 }
 constexpr std::uint32_t isp_z_write_disable(std::uint32_t isp) {
     return (isp >> 26) & 1u;
+}
+
+// A sorted translucent list can contain solid models. Sorting by the farthest
+// vertex alone lets the eye mesh show through Sonic's forehead at intersections.
+// Only standard source-over triangles with full coverage can occlude later draws.
+constexpr bool solid_surface(const Polygon& p, const Vertex& a, const Vertex& b,
+                             const Vertex& c) {
+    if (isp_z_write_disable(p.isp) || tsp_src_instr(p.tsp) != 4 ||
+        tsp_dst_instr(p.tsp) != 5 || tsp_fog_control(p.tsp) == 3)
+        return false;
+    if (tsp_use_alpha(p.tsp) && ((a.base & b.base & c.base) >> 24) != 255)
+        return false;
+    const auto format = static_cast<PixelFormat>((p.tcw >> 27) & 7u);
+    return !(p.pcw & 8u) || format == PixelFormat::Rgb565 ||
+           tsp_ignore_texture_alpha(p.tsp) || tsp_shading_instruction(p.tsp) == 2;
 }
 
 // The hardware's eight depth comparisons, in its own order. The depth buffer holds a logarithm of
@@ -190,7 +207,8 @@ Renderer::~Renderer() {
     destroy();
 }
 
-bool Renderer::create(Context& ctx, VkRenderPass render_pass) {
+bool Renderer::create(Context& ctx, VkRenderPass render_pass, VkSampleCountFlagBits samples) {
+    samples_ = samples;
     ctx_ = &ctx;
     render_pass_ = render_pass;
     vs_ = make_module(ctx.device(), geometry_vert, sizeof geometry_vert);
@@ -290,7 +308,7 @@ VkPipeline Renderer::pipeline_for(const PipelineKey& key) {
 
     VkPipelineMultisampleStateCreateInfo ms{};
     ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = samples_;
 
     VkPipelineDepthStencilStateCreateInfo ds{};
     ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -496,19 +514,16 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
     // depth, and sorting the whole strip by one key puts some of its triangles on the wrong side
     // of a 2D quad that overlaps only part of it. The menu's text and highlight are exactly that
     // case. DREAM_TRI_SORT=0 / DREAM_NO_TRANS_SORT=1 keep the old per-strip path for an A/B.
-    static const bool tri_sort = std::getenv("DREAM_TRI_SORT") == nullptr &&
-                                 std::getenv("DREAM_NO_TRANS_SORT") == nullptr;
+    // Pre-sorted lists depend on submission order and the original ISP depth state.
+    static const bool disable_sort = std::getenv("DREAM_NO_TRANS_SORT") != nullptr;
+    static const bool use_strips = std::getenv("DREAM_TRI_SORT") != nullptr;
+    const bool sort_translucent = geometry.autosort && !disable_sort;
+    const bool tri_sort = sort_translucent && !use_strips;
     add_list(ListType::Opaque, false, false);
     add_list(ListType::PunchThrough, false, true);
     const std::size_t translucent_start = items.size();
     if (!tri_sort)
         add_list(ListType::Translucent, true, false);
-    // Back to front: the farthest surface has the smallest 1/w and must be drawn first.
-    // DREAM_NO_TRANS_SORT=1 keeps the guest's submission order instead, which is what the
-    // hardware's per-pixel sort reduces to when the depths tie: a per-strip sort can otherwise
-    // reorder two 2D quads that share a depth and hide one behind the other.
-    // Equal depths keep submission order, the same tie-break as Flycast's stable triangle sort.
-    static const bool no_trans_sort = std::getenv("DREAM_NO_TRANS_SORT") != nullptr;
     // A/B: with depth disabled, drawing far-to-near shows what geometry the list actually holds,
     // independently of the depth values. If a surface appears here but not with depth on, the
     // list is fine and the depth test or the depth values are what hide it.
@@ -520,7 +535,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
             return a.order < b.order;
         });
     }
-    if (!no_trans_sort) {
+    if (sort_translucent && !tri_sort) {
         std::stable_sort(items.begin() + static_cast<std::ptrdiff_t>(translucent_start),
                          items.end(), [](const Item& a, const Item& b) {
                              if (a.depth != b.depth)
@@ -536,15 +551,21 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
     const VkRect2D full_scissor{{0, 0}, target};
     VkRect2D scissor_now = full_scissor;
     auto clip_rect = [&](const Polygon& p) {
-        const float x0 = std::max(0.0f, (static_cast<float>(p.clip_x0) - geometry.left) * sx);
+        // Preserve the shared split boundary but extend the outer viewport
+        // edges. A second player's half must start exactly where the first ends.
+        const bool pane = geometry.left < 0 && p.tile_clip == 2 &&
+            ((p.clip_x0 == 0 && (p.clip_x1 == 320 || p.clip_x1 == 640)) ||
+             (p.clip_x0 == 320 && p.clip_x1 == 640));
+        const float x0 = pane && p.clip_x0 == 0 ? 0.f :
+            std::max(0.0f, (static_cast<float>(p.clip_x0) - geometry.left) * sx);
         const float y0 = std::max(0.0f, (static_cast<float>(p.clip_y0) - geometry.top) * sy);
-        const float x1 = std::min(static_cast<float>(target.width),
+        const float x1 = pane && p.clip_x1 == 640 ? float(target.width) : std::min(static_cast<float>(target.width),
                                   (static_cast<float>(p.clip_x1) - geometry.left) * sx);
         const float y1 = std::min(static_cast<float>(target.height),
                                   (static_cast<float>(p.clip_y1) - geometry.top) * sy);
         VkRect2D r{};
         r.offset = {static_cast<std::int32_t>(x0), static_cast<std::int32_t>(y0)};
-        r.extent = {static_cast<std::uint32_t>(std::max(0.0f, x1 - x0)),
+        r.extent = {static_cast<std::uint32_t>(std::max(0.0f, std::floor(x1) - std::floor(x0))),
                     static_cast<std::uint32_t>(std::max(0.0f, y1 - y0))};
         return r;
     };
@@ -572,10 +593,10 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         // translucent GREATER_EQUAL when the hardware sorts it.
         if (item.alpha_test || (item.blended && geometry.autosort))
             key.depth_mode = 6u;
-        // A translucent surface tests depth but does not write it: writing would hide surfaces
-        // behind it that still have to be blended in.
-        key.depth_write =
-            item.alpha_test ? 1u : (item.blended || isp_z_write_disable(p.isp)) ? 0u : 1u;
+        // A pre-sorted list supplies its own Z-write flag. Auto-sorted translucent
+        // strips cannot occlude earlier layers unless coverage is known per triangle.
+        key.depth_write = item.alpha_test ||
+                          (!(item.blended && geometry.autosort) && !isp_z_write_disable(p.isp));
         key.cull_mode = isp_cull_mode(p.isp) & 3u;
         key.blend = item.blended ? 1u : 0u;
         key.src_blend = tsp_src_instr(p.tsp) & 7u;
@@ -656,6 +677,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         struct Tri {
             const Polygon* poly;
             std::uint32_t i0, i1, i2;
+            bool solid;
             float depth;  // 1/w of the farthest vertex: smaller is farther
         };
         std::vector<Tri> tris;
@@ -673,7 +695,8 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                 const Vertex& vb = frame.vertices[p.first + b];
                 const Vertex& vc = frame.vertices[p.first + i];
                 const float z = std::min(va.z, std::min(vb.z, vc.z));
-                tris.push_back({&p, p.first + a, p.first + b, p.first + i, z});
+                tris.push_back({&p, p.first + a, p.first + b, p.first + i,
+                                solid_surface(p, va, vb, vc), z});
             }
         }
         std::stable_sort(tris.begin(), tris.end(), [](const Tri& a, const Tri& b) {
@@ -699,12 +722,13 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                 while (first < tris.size()) {
                     const Polygon& p = *tris[first].poly;
                     std::size_t end = first + 1;
-                    while (end < tris.size() && tris[end].poly == &p)
+                    while (end < tris.size() && tris[end].poly == &p &&
+                           tris[end].solid == tris[first].solid)
                         ++end;
 
                     PipelineKey key{};
                     key.depth_mode = 6u;   // translucent always tests >= when sorted
-                    key.depth_write = 0u;  // it must not hide surfaces behind it
+                    key.depth_write = tris[first].solid;
                     key.cull_mode = isp_cull_mode(p.isp) & 3u;
                     key.blend = 1u;
                     key.src_blend = tsp_src_instr(p.tsp) & 7u;
@@ -816,7 +840,7 @@ VkPipeline Renderer::modvol_pipeline(ModVol mode, std::uint32_t cull) {
     rs.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo ms{};
     ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = samples_;
     // Stencil states copied from Flycast's Vulkan renderer (pipeline.cpp CreateModVolPipeline):
     // (fail, pass, depth fail, compare, compare mask, write mask, reference).
     auto op = [](VkStencilOp fail, VkStencilOp pass, VkStencilOp dfail, VkCompareOp cmp,
@@ -1038,6 +1062,8 @@ void Renderer::use_pipeline_cache(const std::string& path) {
         k.src_blend = (bits >> 6) & 7u;
         k.dst_blend = (bits >> 9) & 7u;
         k.blend = (bits >> 12) & 1u;
+        k.shadow = (bits >> 13) & 1u;
+        k.triangle_list = (bits >> 14) & 1u;
         if (pipeline_for(k))
             ++prewarmed;
     }

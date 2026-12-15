@@ -1,3 +1,4 @@
+#include <cstdlib>
 // See present.h.
 #include "dream/render/vk/present.h"
 
@@ -394,8 +395,12 @@ bool Presenter::draw_set(VkCommandBuffer cmd, VkDescriptorSet set, std::uint32_t
                                    : static_cast<float>(width_) / static_cast<float>(height_);
     const float target_aspect =
         static_cast<float>(target.width) / static_cast<float>(target.height);
+    const bool edgeAA = [] {
+        const auto* value = std::getenv("SS_EDGE_AA");
+        return value && value[0] == '1';
+    }();
     PushConstants push{{1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {1.0f, 1.0f},
-                       {overlay_layer ? 1.0f : 0.0f, 0.0f}};
+                       {overlay_layer ? 1.0f : 0.0f, edgeAA && !overlay_layer ? 1.0f : 0.0f}};
     switch (opts.fit) {
         case PresentOptions::Fit::Letterbox:
             if (target_aspect > image_aspect)

@@ -20,7 +20,6 @@ by extension, file signature (IP.BIN, PVR, AFS, raw CD sync) and size.
   relocation tables (`game/<id>.toml`). These are facts about the binary, not the binary.
 - Original code: hooks, enhancements, tools, documentation that describes the game's behaviour in
   our own words.
-- Texture or mod packs **made from scratch** by their authors, distributed separately from the
   port, under their own terms.
 
 ## Releases

@@ -7,6 +7,17 @@
 //
 // Exit code 0 when the run reached the requested stop (the first TA FIFO write with --stop-on-ta,
 // otherwise the frame or time limit), 1 on a fault, 2 on a setup error.
+#include "shuffle_cpu.h"
+#include "shuffle_online.h"
+#include "shuffle_hand.h"
+#ifdef DREAM_WITH_RENDERER
+#include "dream/render/png.h"
+#include <SDL3/SDL_keyboard.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -31,7 +42,6 @@
 #include "dream/runtime/aica/aica.h"
 #include "dream/runtime/aica/rtc.h"
 #include "dream/runtime/gdrom/disc.h"
-#include "dream/runtime/gdrom/mod_disc.h"
 #include "dream/runtime/sha1.h"
 #include "dream/runtime/host_ext.h"
 #include "dream/runtime/hle/bios.h"
@@ -56,7 +66,16 @@
 #ifdef DREAM_WITH_RENDERER
 #include <thread>
 
+#if defined(DREAMCOMP_PORT_ID) && !defined(__ANDROID__)
+#include "dreamcomp/frontend.h"
+#endif
 #include "dream/render/background.h"
+#include "dream/render/shuffle_logo.h"
+#include "dream/render/shuffle_dialog.h"
+#include "shuffle_files.h"
+#include "dream/render/shuffle_prompts.h"
+#include "dream/render/shuffle_shadows.h"
+#include <string_view>
 #include "dream/render/display_list.h"
 #include "dream/render/framebuffer.h"
 #include "dream/render/interpolate.h"
@@ -66,6 +85,7 @@
 #include "dream/render/vk/present.h"
 #include "dream/render/vk/renderer.h"
 #include "dream/render/vk/window.h"
+#include "shuffle_status.h"
 #endif
 
 namespace {
@@ -308,6 +328,270 @@ struct Pacing {
     }
 };
 
+// Sonic Shuffle draws each corner panel as separate sprites (including each digit).
+// Move them as a unit, keeping the timer at screen centre.
+static void anchor_wide_hud(const dream::render::Polygon& p, dream::render::Vertex* v,
+                            float left) {
+    if (p.tile_clip >= 2 || p.pcw != 0x8282000a || p.isp != 0xc8000000)
+        return;
+    const float z = v[0].z;
+    float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+    for (int i = 1; i < 4; ++i) {
+        if (v[i].z != z)
+            return;
+        x0 = std::min(x0, v[i].x);
+        x1 = std::max(x1, v[i].x);
+        y0 = std::min(y0, v[i].y);
+        y1 = std::max(y1, v[i].y);
+    }
+    // Board status atlas, depths 1/10 through 1/9.6 (active player halo).
+    const bool board = p.tcw == 0x10069600 && z >= 0.1f && z <= 0.10417f;
+    // The selection ring pulses beyond the bounds of the static portrait.
+    const float cy = (y0 + y1) * 0.5f;
+    const bool panel = board && (cy <= 100 || cy >= 380) && (x1 <= 164 || x0 >= 476);
+    // Health bars include transparent padding past the timer. The left edge,
+    // not the centre of the quad, identifies which player the bar belongs to.
+    const bool health = (p.tsp & 63u) == 0x2d && z >= 1.f / 12 && z <= 0.1f &&
+                        (y0 == -27 || y0 == 331) && y1 - y0 == 178;
+    const bool portrait = board && x1 - x0 == 50 && (y0 == 34 || y0 == 392);
+    if (!panel && !health && !portrait)
+        return;
+    // Leave room for the expanding ring and the health bar end caps.
+    const float inset = left + 16.f;
+    const float shift = x0 < 320 ? inset : -inset;
+    for (int i = 0; i < 4; ++i)
+        v[i].x += shift;
+}
+
+// Each camera is centred in its own viewport. Move the camera and its projected
+// markers together; the shared timer and dividing line stay in the middle.
+struct ShuffleLayout {
+    unsigned portraits = 0;
+    bool leftPane = false, rightPane = false, help = false, characters = false, players = false;
+    bool memoryCards = false, mainMenu = false, rules = false;
+    float resultsOffset = 0;
+    explicit ShuffleLayout(const dream::render::Frame& frame) {
+        for (const auto& list : frame.lists) for (const auto& p : list) {
+            rules |= p.tcw==0x04083ab4 && p.count==4 &&
+                     frame.vertices[p.first].z==.02f &&
+                     frame.vertices[p.first+3].x-frame.vertices[p.first].x==532;
+            // The title tunnel and the curved menu buttons are separate meshes.
+            mainMenu |= p.tcw == 0x080bb990 && p.pcw == 0x8082002a;
+            memoryCards |= p.tcw == 0x500a7184 && p.count == 4 &&
+                           frame.vertices[p.first].x == 64 &&
+                           frame.vertices[p.first+3].x == 576;
+            if (p.tile_clip == 2) {
+                leftPane |= p.clip_x0 == 0 && p.clip_x1 == 320;
+                rightPane |= p.clip_x0 == 320 && p.clip_x1 == 640;
+            }
+            if (p.count != 4 || p.isp != 0xc8000000) continue;
+            const auto* v = frame.vertices.data() + p.first;
+            // Retail board portraits, before widescreen HUD adjustments.
+            if (p.tcw==0x10069600 && p.pcw==0x8282000a && v->z>=.1f && v->z<=.10417f) {
+                float left=v->x, right=v->x, top=v->y, bottom=v->y;
+                for (int i=1;i<4;++i) {
+                    left=std::min(left,v[i].x);
+                    right=std::max(right,v[i].x);
+                    top=std::min(top,v[i].y);
+                    bottom=std::max(bottom,v[i].y);
+                }
+                if (right-left==72 && bottom-top==72)
+                    portraits |= 1u << ((top>240 ? 2 : 0) + (left>320 ? 1 : 0));
+            }
+            if (p.tcw == 0x10069600 && v->z == 1.f/9) {
+                float x0 = v->x, x1 = x0;
+                for (int i=1; i<4; ++i) {
+                    x0 = std::min(x0,v[i].x);
+                    x1 = std::max(x1,v[i].x);
+                }
+                // Follow the results table from fully hidden to centred.
+                if (x1-x0 == 588) resultsOffset = (x0+x1)/2 - 320;
+            }
+            help |= p.pcw == 0x82820002 && v->z == 0.25f && (v->x == 137 || v->x == 589);
+            characters |= p.tcw == 0x0007e0ac && v->z == 1.f/13;
+            players |= p.tcw == 0x0007c4ac && v->z == 1.f/12;
+        }
+    }
+
+    // Split the single VMU background at its transparent gutters. Keep each
+    // slot and the central block counter pixel-perfect. Only the plain strips
+    // either side of the footer grow to bridge the extra space.
+    void expandPanels(dream::render::Frame& frame, float left) const {
+        if (!memoryCards && !rules) return;
+        auto& list=frame.lists[static_cast<unsigned>(dream::render::ListType::Translucent)];
+        for (size_t i=0;i<list.size();++i) {
+            const auto card=list[i];
+            if (card.count!=4 || (card.tcw!=0x500a7184 && card.tcw!=0x04083ab4)) continue;
+            const auto a=frame.vertices[card.first], b=frame.vertices[card.first+3];
+            const float width=b.x-a.x,height=b.y-a.y;
+            const bool vmu=memoryCards && card.tcw==0x500a7184 && a.x==64 && width==512 && height==512;
+            const bool banner=rules && card.tcw==0x04083ab4 &&
+                              ((width==532 && height==140) || (width==408 && height==54));
+            if (!vmu && !banner) continue;
+            const float extra=-left*.5f;
+            std::vector<dream::render::Polygon> parts;
+            auto slice=[&](float x0,float x1,float y0,float y1,float l,float r) {
+                auto p=card;
+                p.first=static_cast<uint32_t>(frame.vertices.size());
+                for (int j=0;j<4;++j) {
+                    auto v=a;
+                    v.x=a.x+(j&2 ? r:l);
+                    v.y=a.y+(j&1 ? y1:y0);
+                    v.u=a.u+(b.u-a.u)*(j&2 ? x1:x0)/width;
+                    v.v=a.v+(b.v-a.v)*(j&1 ? y1:y0)/height;
+                    frame.vertices.push_back(v);
+                }
+                parts.push_back(p);
+            };
+            const float spread=1.5f*extra;
+            if (banner) {
+                // Preserve both endcaps and the centred notch for GAME RULES.
+                const float end=width==532 ? 56.f:72.f;
+                const float middle=width==532 ? 140.f:64.f;
+                const float m=width/2;
+                slice(0,end,0,height,-spread,end-spread);
+                slice(end,m-middle,0,height,end-spread,m-middle);
+                slice(m-middle,m+middle,0,height,m-middle,m+middle);
+                slice(m+middle,width-end,0,height,m+middle,width-end+spread);
+                slice(width-end,width,0,height,width-end+spread,width+spread);
+            } else {
+                for (int n=0;n<4;++n) {
+                    const float x=n*128, dx=(n-1.5f)*extra;
+                    slice(x,x+128,0,302,x+dx,x+128+dx);
+                    // Continue the horizontal lip across the transparent gap.
+                    if (n<3) slice(128,129,292,302,x+128+dx,x+128+dx+extra);
+                }
+                slice(0,24,302,512,-spread,24-spread);
+                slice(24,160,302,512,24-spread,160);
+                slice(160,352,302,512,160,352);
+                slice(352,488,302,512,352,488+spread);
+                slice(488,512,302,512,488+spread,512+spread);
+            }
+            list[i]=parts[0];
+            list.insert(list.begin()+i+1,parts.begin()+1,parts.end());
+            i+=parts.size()-1;
+        }
+    }
+
+    void position(const dream::render::Polygon& p, dream::render::Vertex* v, float left) const {
+        if (p.count == 0) return;
+        auto move = [&](float dx) {
+            for (unsigned i = 0; i < p.count; ++i) v[i].x += dx;
+        };
+        // MG034 rotates a 768-square sky about the screen centre. The
+        // half diagonal of the viewport must fit inside the rotating square.
+        if (p.tcw == 0x0808720c && p.count == 4 && p.isp == 0xc8000000 &&
+            std::abs(v->z - .0005f) < .000001f) {
+            const float scale = std::hypot(320.f-left, 240.f) / 382.f;
+            for (int i=0; i<4; ++i) {
+                v[i].x = 320 + (v[i].x-320)*scale;
+                v[i].y = 240 + (v[i].y-240)*scale;
+            }
+            return;
+        }
+        if (rules) {
+            // The rotating sky pivots above centre. Cover the two lower
+            // corners even at a 45 degree rotation.
+            if (p.tcw==0x0808bab4 && p.count==4) {
+                const float skyScale=std::max(1.08f,std::hypot(320.f-left,300.f)/500.f);
+                for (int i=0;i<4;++i) {
+                    v[i].x=320+(v[i].x-320)*skyScale;
+                    v[i].y=180+(v[i].y-180)*skyScale;
+                }
+                return;
+            }
+            // The guide and the four participants are projected 3D meshes.
+            if (v->z>.012f && v->z<.05f && p.tcw!=0x04083ab4 &&
+                (v->x<180 || v->x>460)) {
+                move(v->x<320 ? left*.75f:-left*.75f);
+                return;
+            }
+            if (p.count==4 && v->z>=.26f && v->y>=340 &&
+                (p.tcw==0x04060300 || p.tcw==0x10069600)) {
+                move(left*.375f);
+                return;
+            }
+        }
+        // The title logo and copyright share the tunnel, but have their
+        // own texture bank after the last curved menu button.
+        const auto address=p.tcw & 0x000fffffu;
+        if (mainMenu && address>=0x9c4ac && address<0xa4dfc && p.pcw==0x8282002a &&
+            (p.tsp==0x949024c0 || p.tsp==0x949024ea)) {
+            // Keep the bevel, face and lettering together during the spin.
+            const float scale=std::min(1.22f, 1-left/640);
+            for (unsigned i=0;i<p.count;++i) {
+                v[i].x=320+(v[i].x-320)*scale;
+                v[i].y=240+(v[i].y-240)*scale;
+            }
+            return;
+        }
+        if (memoryCards && (p.pcw==0x80820022 || p.pcw==0x8082002a) &&
+            v->z>.01f && v->z<.05f) {
+            // Boundaries are halfway between VMUs. A whole projected model
+            // moves by one offset even when the confirmation animation tilts it.
+            float slot=std::clamp(std::round((v->x-128)/128),0.f,3.f);
+            move((slot-1.5f)*(-left*.5f));
+            return;
+        }
+        if (leftPane && rightPane && p.tile_clip == 2 && p.clip_x1 - p.clip_x0 == 320) {
+            // The centre divider of the climbing game is drawn twice, once
+            // in each camera. Its mask must stay on the shared boundary.
+            if (p.tcw != 0x8808c5d4) move(p.clip_x0 == 0 ? left/2 : -left/2);
+            return;
+        }
+        // Confirmation button and its shadow can be different strip lengths.
+        if (help && p.isp == 0xc8000000 && p.pcw == 0x8282002a &&
+            v->z >= 0.32f && v->z < 0.35f && v->x > 525 && v->x < 620 && v->y < 135) {
+            move(-left * 0.75f);
+            return;
+        }
+        if (p.count != 4 || p.isp != 0xc8000000) return;
+        const float z = v->z;
+        float x = 0, y = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            if (v[i].z != z) return;
+            x += v[i].x * 0.25f;
+            y += v[i].y * 0.25f;
+        }
+        if (resultsOffset != 0 && p.pcw == 0x8282000a && y >= 145 && z >= 1.f/9 && z < 0.15f) {
+            move(-left * resultsOffset/640);
+            return;
+        }
+        if (leftPane && rightPane && (p.tcw == 0x08081ab4 || p.tcw == 0x000992ec)) {
+            // Fixed backdrop and two floor tiles must cover the wider cameras.
+            for (int i=0; i<4; ++i) v[i].x += (320-v[i].x)*left/320;
+            return;
+        }
+        if (leftPane && rightPane && p.tile_clip < 2 && x >= 0 && x <= 640 &&
+            (z < 0.2f || y > 96) && std::abs(x-320) > 1) {
+            move(x < 320 ? left/2 : -left/2);
+            return;
+        }
+        if (!help || x < 0 || x > 640) return;
+        // The helper portrait, the tiled frame and its contents share an inset.
+        // Scale only the background and horizontal runs of the border.
+        const float inset = left * 0.75f;
+        if (y < 160) {
+            if (p.pcw == 0x82820002 && z == 0.25f && x == 363) {
+                for (int i=0; i<4; ++i) v[i].x += v[i].x < x ? inset : -inset;
+            } else if (p.tcw == 0x10069600 && z == 1.f/3.7f && x >= 139 && x <= 587 &&
+                       (y == 27 || y == 123 || x == 139 || x == 587)) {
+                if (x == 139 || x == 587) move(x == 139 ? inset : -inset);
+                else for (int i=0; i<4; ++i) v[i].x += inset * (363-v[i].x)/220;
+            } else if (z >= 0.26f || (z == 1.f/9 && x == 88)) move(inset);
+        } else if (characters || players) {
+            // Centre each slot separately so a pointer and its player number
+            // follow the corresponding portrait without stretching the sprite.
+            if (p.tcw == 0x50064300 || p.tcw == 0x10064600 ||
+                (characters && z == 1.f/13) || (players && p.tcw == 0x0007c4ac)) {
+                const float step = characters ? 148.f : 100.f;
+                const float slot = std::clamp(std::round((x-320)/step+1.5f),0.f,3.f);
+                move((slot-1.5f) * (-left * 0.5f));
+            }
+        }
+    }
+};
+
 struct Live {
     Live(dream::mem::DcMemory& memory, const dream::pvr::Core& pvr) : memory_(memory), pvr_(pvr) {}
     Pacing pacing;
@@ -318,9 +602,8 @@ struct Live {
     // The render target's size for a scale and shape (dreamcomp: also used when the shape
     // changes at run time).
     void target_size(float render_aspect, std::uint32_t& w, std::uint32_t& h) const {
-        const float wide = render_aspect > 0.0f ? render_aspect / (4.0f / 3.0f) : 1.0f;
-        w = static_cast<std::uint32_t>(static_cast<float>(kGuestWidth * scale_) * wide + 0.5f);
-        h = kGuestHeight * scale_;
+        h = target_height ? target_height : kGuestHeight * scale_;
+        w = static_cast<std::uint32_t>(h * (render_aspect > 0 ? render_aspect : 4.f/3.f) + .5f);
     }
 
     // Rebuilds the render target(s) at a new shape (dreamcomp; Expanded aspect follows the
@@ -335,8 +618,10 @@ struct Live {
             return;
         if (new_aspect)
             render_aspect_ = want_render_aspect;
-        if (new_scale)
+        if (new_scale) {
             scale_ = want_scale;
+            target_height = 0;
+        }
         std::uint32_t w = 0, h = 0;
         target_size(render_aspect_, w, h);
         if (w == offscreen.width() && h == offscreen.height())
@@ -345,14 +630,14 @@ struct Live {
         const bool readback = offscreen.readback;
         offscreen.destroy();
         offscreen.readback = readback;
-        if (!offscreen.create(window.context(), w, h))
+        if (!offscreen.create(window.context(), w, h, samples))
             std::fprintf(stderr, "window: cannot rebuild the render target: %s\n",
                          offscreen.error().c_str());
         // The old pass is gone: pipelines made from now on use the new (compatible) one.
         renderer.set_render_pass(offscreen.render_pass());
         if (interpolate) {
             interp_off.destroy();
-            interp_off.create(window.context(), w, h);
+            interp_off.create(window.context(), w, h, samples);
             interp_ready = false;
             have_prev = false;
         }
@@ -368,18 +653,38 @@ struct Live {
         // --render-aspect (dreamcomp): an anamorphic widescreen title still addresses a 640x480
         // screen, but its view is squeezed horizontally; drawing it into a target that is wider
         // by the same factor keeps the horizontal resolution of a native wide render.
-        const float wide = render_aspect > 0.0f ? render_aspect / (4.0f / 3.0f) : 1.0f;
-        const std::uint32_t w =
-            static_cast<std::uint32_t>(static_cast<float>(kGuestWidth * scale) * wide + 0.5f);
-        const std::uint32_t h = kGuestHeight * scale;
-        const std::uint32_t win_w = static_cast<std::uint32_t>(720.0f * (render_aspect > 0.0f ? render_aspect : 4.0f / 3.0f));
+        std::uint32_t w, h;
+        target_size(render_aspect, w, h);
+        const std::uint32_t win_w = static_cast<std::uint32_t>(720.0f * (render_aspect > 0.0f ? render_aspect : 4.0f / 3.0f) + .5f);
         if (!window.create(title.c_str(), win_w, 720, validation, hide_until_frame != 0)) {
             error = window.error();
             return false;
         }
+#if defined(DREAMCOMP_PORT_ID) && !defined(__ANDROID__)
+        const unsigned char* icon = nullptr;
+        std::size_t icon_size = 0;
+        if (dreamcomp::port_icon(&icon, &icon_size)) window.set_icon(icon, icon_size);
+#endif
         if (fullscreen)
             window.set_fullscreen(true);
-        if (!offscreen.create(window.context(), w, h)) {
+        if (requested_samples > 1) {
+            const auto gpu = window.context().physical_device();
+            const auto supported = [gpu](VkFormat format, VkImageUsageFlags use) {
+                VkImageFormatProperties caps{};
+                return vkGetPhysicalDeviceImageFormatProperties(
+                           gpu, format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, use, 0,
+                           &caps) == VK_SUCCESS ? caps.sampleCounts : 0u;
+            };
+            const auto available = supported(VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &
+                supported(dream::render::vk::pick_depth_format(gpu), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+            if (requested_samples >= 4 && (available & VK_SAMPLE_COUNT_4_BIT))
+                samples = VK_SAMPLE_COUNT_4_BIT;
+            else if (available & VK_SAMPLE_COUNT_2_BIT)
+                samples = VK_SAMPLE_COUNT_2_BIT;
+        }
+        std::printf("video: %ux%u, MSAA %ux, wide %d, smooth60 %d\n", w, h,
+                    static_cast<unsigned>(samples), wide_view, smooth60);
+        if (!offscreen.create(window.context(), w, h, samples)) {
             error = offscreen.error();
             return false;
         }
@@ -390,13 +695,15 @@ struct Live {
                         interpolate ? "on" : "off (60 Hz or unknown)");
         }
         // Geometry interpolation (dreamcomp): a second target for the frame between two renders.
-        if (interpolate && !interp_off.create(window.context(), w, h)) {
+        // Both views are sampled by the presenter. Read back screenshots on demand.
+        interp_off.readback = false;
+        if (interpolate && !interp_off.create(window.context(), w, h, samples)) {
             error = interp_off.error();
             return false;
         }
         // The renderer's pipelines are built against the offscreen render pass, not the window's:
         // that is where the geometry is drawn.
-        if (!renderer.create(window.context(), offscreen.render_pass())) {
+        if (!renderer.create(window.context(), offscreen.render_pass(), samples)) {
             error = renderer.error();
             return false;
         }
@@ -404,6 +711,19 @@ struct Live {
             error = presenter.error();
             return false;
         }
+        // A separate descriptor avoids rebinding a view while its presentation is in flight.
+        if (interpolate && !interp_presenter.create(window.context(), window.render_pass())) {
+            error = interp_presenter.error();
+            return false;
+        }
+        if (hand) {
+            card_presenter.overlay_layer = true;
+            if (!card_presenter.create(window.context(),window.render_pass())) {
+                error = card_presenter.error();
+                return false;
+            }
+        }
+        status_hud.start(window);
         overlay_presenter.overlay_layer = true;  // dreamcomp: the in-game menu, blended on top
         if (!overlay_presenter.create(window.context(), window.render_pass())) {
             error = overlay_presenter.error();
@@ -453,6 +773,60 @@ struct Live {
             ++backgrounds;
         for (auto* e : dream::host::extensions()) e->on_frame(decoder.frame());
         const dream::render::Frame& frame = decoder.frame();
+        const ShuffleLayout layout(frame);
+        const bool board = (layout.portraits & (layout.portraits-1)) && !layout.leftPane && !layout.rightPane;
+        if (hand) hand->board = board;
+        if (online_port < 4) {
+            unsigned character = 0;
+            const auto* ram = memory_.ram();
+            for (unsigned i=0;i<4;++i) {
+                const auto* player = ram + 0x21d940 + 512*i;
+                if (!player[2] && player[3]==online_port) character = player[4];
+            }
+            picking_cards = shuffle_online::private_picker(decoder.frame(),character,
+                shuffle_online::hand(memory_,online_port));
+        }
+        status_hud.portraits = board ? layout.portraits : 0;
+        if (wide_view) {
+            geometry.width = 480.0f * render_aspect_;
+            geometry.left = (640.0f - geometry.width) * 0.5f;
+
+            layout.expandPanels(decoder.frame(),geometry.left);
+            // Keep the original pixel scale for the HUD. Only flat, screen-wide
+            // colour layers (fades and subtitle backplates) extend to the new edges.
+            auto& vertices = decoder.frame().vertices;
+            for (auto& list : decoder.frame().lists) {
+                for (auto& p : list) {
+                    // The title clips its rotating menu tunnel to the old screen.
+                    // Keep partial windows, split screens and inverse masks intact.
+                    if (p.tile_clip == 2 && p.clip_x0 == 0 && p.clip_y0 == 0 &&
+                        p.clip_x1 >= 640 && p.clip_y1 >= 480)
+                        p.tile_clip = 0;
+                    if (!p.count) continue;
+                    auto* v = vertices.data() + p.first;
+                    layout.position(p, v, geometry.left);
+                    if (p.count != 4) continue;
+                    if (p.pcw & 8u) {
+                        anchor_wide_hud(p, v, geometry.left);
+                        continue;
+                    }
+                    bool full = true;
+                    for (int i = 0; i < 4; ++i)
+                        full &= v[i].z == v[0].z &&
+                                (std::abs(v[i].x) <= 1 || std::abs(v[i].x - 640) <= 1);
+                    if (full)
+                        for (int i = 0; i < 4; ++i)
+                            v[i].x = v[i].x < 320 ? geometry.left : 640 - geometry.left;
+                }
+            }
+        }
+        title_logo.apply(decoder.frame(), layout.mainMenu);
+        dream::render::shuffle::prompts::apply(decoder.frame(), window.prompt_device(), window.bindings());
+        files.prepare(decoder.frame(),layout.memoryCards,memory_.ram());
+        if (quick_scene) for(auto& list:decoder.frame().lists) std::erase_if(list, [](const auto& p) {
+            return p.pcw==0xa28c0009 && p.tcw==0x40060000 && p.tsp==0x949004e4;
+        });
+        dream::render::shuffle::dialog_text(decoder.frame(), memory_.ram());
         // PT_ALPHA_REF: the punch-through threshold the guest chose, which changes per scene.
         geometry.alpha_ref = static_cast<float>(pvr_.reg(0x11C) & 0xFFu) / 255.0f;
         geometry.shadow_scale = static_cast<float>(pvr_.reg(0x074) & 0xFFu) / 256.0f;
@@ -483,7 +857,11 @@ struct Live {
             ++palette_changes;
         if (interpolate) {
             interp_ready = false;
-            if (have_prev) {
+            // One presentation per guest vblank. When draws arrive every other
+            // vblank, present the midpoint first and the full frame on the idle tick.
+            const auto interval = guest_frame - last_render_tick;
+            last_render_tick = guest_frame;
+            if (have_prev && (!smooth60 || interval == 2)) {
                 const auto t0 = std::chrono::steady_clock::now();
                 dream::render::BlendStats st;
                 const bool blended = dream::render::blend_frames(prev_frame, frame, interp_opts,
@@ -494,17 +872,22 @@ struct Live {
                 interp_vertices += st.match.vertices_b;
                 interp_matched += st.match.matched_vertices;
                 interp_jumped += st.jumped_strips;
-                if (!blended) {
-                    ++interp_cuts;
-                } else if (interp_off.render(renderer, interp_frame, geometry)) {
-                    interp_ready = true;
-                    ++interp_rendered;
+                if (!blended || (smooth60 && !st.blended_strips)) {
+                    if (st.cut) ++interp_cuts;
+                } else {
+                    dream::render::shuffle::shadows::apply(interp_frame);
+                    if (interp_off.render(renderer, interp_frame, geometry)) {
+                        interp_ready = true;
+                        ++interp_rendered;
+                    }
                 }
             }
             prev_frame = frame;
             have_prev = true;
         }
         await_render = false;
+        // Keep generated shadow geometry out of the motion estimator.
+        dream::render::shuffle::shadows::apply(decoder.frame());
         if (!offscreen.render(renderer, frame, geometry)) {
             if (!reported_error) {
                 reported_error = true;
@@ -648,9 +1031,11 @@ struct Live {
         // The in-between frame goes first, before the real frame's swapchain image is acquired
         // (acquiring twice would wait on a fence the first acquire just reset).
         const bool overlay_up = overlay_open();
+        if (hand) hand->toggle(SDL_GetKeyboardFocus() && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_F6]);
+        const bool show_hand = hand && !picking_cards && from_renderer && !overlay_up && !menu.is_open() && hand->visible();
         // An open overlay owns the keyboard and pads; the game keeps running with them released.
         window.set_game_input_blocked(overlay_up);
-        if (interpolate && interp_ready && from_renderer && !offscreen.readback && !show_fps &&
+        if (!smooth60 && interpolate && interp_ready && from_renderer && !offscreen.readback && !show_fps &&
             !menu.is_open() && !overlay_up) {
             interp_ready = false;
             std::uint32_t iimage = 0;
@@ -672,8 +1057,10 @@ struct Live {
                 const VkRect2D isc{{0, 0}, window.extent()};
                 vkCmdSetViewport(icmd, 0, 1, &iv);
                 vkCmdSetScissor(icmd, 0, 1, &isc);
-                presenter.draw_view(icmd, interp_off.sampled_view(), interp_off.width(),
+                interp_presenter.draw_view(icmd, interp_off.sampled_view(), interp_off.width(),
                                     interp_off.height(), window.extent());
+                if (show_hand && !hand->dirty()) draw_hand(icmd);
+                status_hud.draw(icmd,window.extent(),memory_.ram(),render_aspect_,wide_view);
                 vkCmdEndRenderPass(icmd);
                 if (!window.end_frame(iimage))
                     window.recreate_swapchain();
@@ -750,6 +1137,12 @@ struct Live {
         else
             presenter.upload(cmd, source, shown.width, shown.height);
         // The overlay image goes up only when the menu redrew or the window changed size.
+        status_hud.update(cmd);
+        if (show_hand && hand->dirty()) {
+            const auto fan = hand->render();
+            if (card_presenter.upload(cmd,fan.data(),hand->width,hand->height))
+                hand->mark_uploaded();
+        }
         if (overlay_px && overlay_dirty) {
             overlay_presenter.upload(cmd, overlay_px, overlay_w, overlay_h);
             overlay_dirty = false;
@@ -774,11 +1167,22 @@ struct Live {
         const VkRect2D scissor{{0, 0}, window.extent()};
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
-        if (direct)
-            presenter.draw_view(cmd, offscreen.sampled_view(), offscreen.width(), offscreen.height(),
+        const bool midpoint = smooth60 && interp_ready && direct && !overlay_up;
+        if (smooth60)
+            interp_ready = false;
+        if (direct) {
+            auto& display = midpoint ? interp_off : offscreen;
+            auto& output = midpoint ? interp_presenter : presenter;
+            output.draw_view(cmd, display.sampled_view(), display.width(), display.height(),
                                 window.extent());
+            if (midpoint)
+                ++interp_presented;
+        }
         else
             presenter.draw(cmd, window.extent());
+        if (show_hand && !hand->dirty()) draw_hand(cmd);
+        if (!overlay_up && !menu.is_open())
+            status_hud.draw(cmd,window.extent(),memory_.ram(),render_aspect_,wide_view);
         if (overlay_px)
             overlay_presenter.draw(cmd, window.extent());
         vkCmdEndRenderPass(cmd);
@@ -1019,8 +1423,9 @@ struct Live {
         // DREAM_SHOT_INTERP=1 (dreamcomp): also the interpolated frame drawn before this one.
         if (interpolate && interp_rendered && std::getenv("DREAM_SHOT_INTERP")) {
             if (const std::uint32_t* src = interp_off.pixels()) {
-                std::snprintf(name, sizeof name, "screenshot-%03u-interp.ppm", screenshots - 1);
-                if (FILE* f = std::fopen(name, "wb")) {
+                char mid_name[64];
+                std::snprintf(mid_name, sizeof mid_name, "screenshot-%03u-interp.ppm", screenshots - 1);
+                if (FILE* f = std::fopen(mid_name, "wb")) {
                     std::fprintf(f, "P6\n%u %u\n255\n", interp_off.width(), interp_off.height());
                     const std::size_t n =
                         static_cast<std::size_t>(interp_off.width()) * interp_off.height();
@@ -1146,8 +1551,15 @@ struct Live {
     dream::render::vk::Renderer renderer;
     dream::render::vk::Offscreen offscreen;
     // Geometry interpolation (dreamcomp, docs/INTERPOLATION.md): --interpolate.
+    dream::render::shuffle::logo::Title title_logo;
+    shuffle_files::Picker files;
+    bool quick_scene = false;
+    bool wide_view = false, smooth60 = false;
+    unsigned requested_samples = 1;
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
+    std::uint64_t last_render_tick = 0;
     bool interpolate = false, pace_interpolation = true, have_prev = false, interp_ready = false;
-    unsigned scale_ = 1;
+    unsigned scale_ = 1, target_height = 0;
     float render_aspect_ = 0.0f, want_render_aspect = 0.0f;
     unsigned want_scale = 0;  // dreamcomp: a scale asked for at run time, 0: none
     bool await_render = false;
@@ -1161,7 +1573,20 @@ struct Live {
     double interp_ms = 0.0;
     std::uint64_t vram_invalidated = 0;  // textures dropped because the guest rewrote them
     std::chrono::steady_clock::time_point last_present{};
-    dream::render::vk::Presenter presenter;
+    dream::render::vk::Presenter presenter, interp_presenter;
+    shuffle_online::StatusHud status_hud;
+    unsigned online_port = 4;
+    bool picking_cards = false;
+    shuffle_online::HandHud* hand = nullptr;
+    dream::render::vk::Presenter card_presenter;
+    void draw_hand(VkCommandBuffer cmd) {
+        const auto size = window.extent();
+        const float scale = std::min(float(size.height)/480.f,float(size.width)/640.f);
+        const float w = scale*hand->width/3;
+        const VkViewport area{(size.width-w)/2, size.height/2.f+80*scale,w,w*.3f,0,1};
+        vkCmdSetViewport(cmd,0,1,&area);
+        card_presenter.draw(cmd,size);
+    }
     dream::render::vk::Presenter overlay_presenter;  // dreamcomp: the in-game menu layer
     std::uint32_t overlay_w = 0, overlay_h = 0;
     bool overlay_dirty = true;
@@ -1638,6 +2063,11 @@ void usage(const char* argv0, std::FILE* out) {
         "Playing:\n"
         "  --window               open a window and play; implies sound\n"
         "  --scale N              draw at N times the guest's 640x480 (1 to 8, default 1)\n"
+        "  --height 800|1080|1440|2160 exact internal render height (overrides scale)\n"
+        "  --ultrawide            expand 3D view and corner HUD to 21:9\n"
+        "  --wide-view            expand 3D view and HUD (16:9, or --render-aspect 1.6 for 16:10)\n"
+        "  --smooth60             fill alternate display ticks in 30 Hz scenes\n"
+        "  --msaa 1|2|4           geometry edge sampling (default 1)\n"
         "  --render-aspect A      render target shape for anamorphic widescreen (e.g. 1.7778)\n"
         "  --fullscreen           start fullscreen (Alt+Enter toggles)\n"
         "  --interpolate          draw a blended frame between two game frames (needs a display\n"
@@ -1653,13 +2083,12 @@ void usage(const char* argv0, std::FILE* out) {
         "  --bindings FILE        controller bindings; the default is one file per user, shared\n"
         "                         by every title. F1 (or a pad's select button) opens the screen\n"
         "                         that edits them, and writes them back here.\n"
-        "  --disc FILE            the disc image (.gdi, .cue or .chd) instead of the config's\n"
+        "  --disc FILE            the disc image (.gdi, .cue, .cdi or .chd) instead of the config's\n"
         "                         [disc] image. Without an extracted [binary] path the boot\n"
         "                         file is read off this disc and checked against\n"
         "                         [disc] sha1_1st_read.\n"
+        "  --save-file FILE       Sonic Shuffle PC save slot (.sav)\n"
         "  --vmu FILE             a 128 KB memory-card image; writes are saved back to it.\n"
-        "  --mod DIR              serve DIR's files in place of the disc's (repeatable; the first\n"
-        "                         --mod providing a file wins; dreamcomp docs/MODS.md)\n"
         "  --rumble N             controller rumble strength, 0 (off) to 100 percent (default)\n"
         "  --volume N             master volume, 0 to 100 percent (default 100)\n"
         "  --soft-clip            round loud peaks off instead of the console's hard clipping\n"
@@ -1727,7 +2156,7 @@ void usage(const char* argv0, std::FILE* out) {
         "  --replay-self-check    check the replay harness against itself\n"
         "  --replay-only ADDR     restrict the replay check to one function\n"
         "  --validation           turn on Vulkan validation layers\n"
-        "  --framebuffer-writeback  write rendered frames back into video memory\n",
+        "  --framebuffer-writeback  write rendered frames back into video memory\n"
         "  --hold-last-frame      show the last rendered frame while the guest displays a buffer the\n"
         "                         renderer never drew into (instead of black video memory)\n",
         argv0);
@@ -1767,9 +2196,20 @@ int main(int argc, char** argv) {
         *nowhere = 1;
     }
     // Extensions may rewrite the command line before it is parsed (host_ext.h). The rewritten
-    // strings must outlive every pointer taken into them below, hence the statics.
-    static std::vector<std::string> ext_args;
-    static std::vector<char*> ext_argv;
+    // strings and pointers live for this run only. Android can launch another
+    // session in the same process with different save and network options.
+    std::vector<std::string> ext_args;
+    // Check before extensions add a default --vmu for windowed sessions.
+    bool explicit_card = false, explicit_slot = false;
+    for (int i = 1; i < argc; ++i) {
+        explicit_card |= !std::strcmp(argv[i], "--vmu");
+        explicit_slot |= !std::strcmp(argv[i], "--save-file");
+    }
+    if (explicit_card && explicit_slot) {
+        std::fprintf(stderr, "Choose either --save-file or --vmu\n");
+        return 2;
+    }
+    std::vector<char*> ext_argv;
     if (!dream::host::extensions().empty()) {
         ext_args.assign(argv, argv + argc);
         for (auto* e : dream::host::extensions()) e->adjust_args(ext_args);
@@ -1823,10 +2263,10 @@ int main(int argc, char** argv) {
                                       // settings out of the flash user partition may refuse to
                                       // start on a synthetic one.
     const char* disc_override = nullptr;  // --disc FILE (dreamcomp): the image, overriding [disc]
+    bool wide_view = false, smooth60 = false;
+    unsigned msaa = 1, target_height = 0;
+    bool ultrawide = false;
     float render_aspect = 0.0f;           // --render-aspect A (dreamcomp): render target shape
-    // --mod DIR (dreamcomp, repeatable): file-replacement mod roots layered over the disc
-    // (gdrom/mod_disc.h); the first root providing a file wins.
-    std::vector<std::filesystem::path> mod_roots;
     int rumble_percent = 100;  // --rumble N (dreamcomp): pad rumble strength, 0 = off
     int volume_percent = 100;  // --volume N (dreamcomp): master output level
     bool soft_clip = false;    // --soft-clip (dreamcomp): round loud peaks off instead of clipping
@@ -1834,6 +2274,7 @@ int main(int argc, char** argv) {
     bool interpolate_frames = false;      // --interpolate (dreamcomp): a blended frame between renders
     bool interpolate_auto = false;        // --interpolate-auto: only on displays above 60 Hz
     bool sync_display = false;            // --sync-display (dreamcomp): pace at the display's rate
+    std::string save_file;
     std::string vmu;                  // --vmu FILE: a 128 KB memory-card image in the standard
                                       // layout, as any Dreamcast tool or emulator writes. Writes
                                       // go back to the file. Never committed: owner data.
@@ -1959,14 +2400,14 @@ int main(int argc, char** argv) {
             flash_dump = argv[++i];
         } else if (!std::strcmp(argv[i], "--disc") && i + 1 < argc)
             disc_override = argv[++i];
-        else if (!std::strcmp(argv[i], "--mod") && i + 1 < argc)
-            mod_roots.emplace_back(argv[++i]);
         else if (!std::strcmp(argv[i], "--rumble") && i + 1 < argc)
             rumble_percent = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc)
             volume_percent = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (!std::strcmp(argv[i], "--soft-clip"))
             soft_clip = true;
+        else if (!std::strcmp(argv[i], "--save-file") && i + 1 < argc)
+            save_file = argv[++i];
         else if (!std::strcmp(argv[i], "--vmu") && i + 1 < argc)
             vmu = argv[++i];
         else if (!std::strcmp(argv[i], "--dump-ta-frame") && i + 1 < argc)
@@ -2037,6 +2478,27 @@ int main(int argc, char** argv) {
             texture_pack = argv[++i];
         else if (!std::strcmp(argv[i], "--dump-textures") && i + 1 < argc)
             dump_textures = argv[++i];
+        else if (!std::strcmp(argv[i], "--wide-view") || !std::strcmp(argv[i], "--ultrawide")) {
+            wide_view = true;
+            ultrawide = !std::strcmp(argv[i], "--ultrawide");
+        } else if (!std::strcmp(argv[i], "--height") && i + 1 < argc) {
+            const std::string value = argv[++i];
+            if (value != "800" && value != "1080" && value != "1440" && value != "2160") {
+                std::fprintf(stderr, "--height expects 800, 1080, 1440 or 2160\n");
+                return 1;
+            }
+            target_height = static_cast<unsigned>(std::atoi(value.c_str()));
+        }
+        else if (!std::strcmp(argv[i], "--smooth60"))
+            smooth60 = true;
+        else if (!std::strcmp(argv[i], "--msaa") && i + 1 < argc) {
+            const std::string value = argv[++i];
+            if (value != "1" && value != "2" && value != "4") {
+                std::fprintf(stderr, "--msaa expects 1, 2 or 4\n");
+                return 1;
+            }
+            msaa = static_cast<unsigned>(value.front() - '0');
+        }
         else if (!std::strcmp(argv[i], "--render-aspect") && i + 1 < argc)
             render_aspect = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--fullscreen"))
@@ -2129,20 +2591,6 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "cannot read %s\n", cfg.binary_path.string().c_str());
         return 2;
     }
-    // dreamcomp: file-replacement mods. Applied after the boot file was read and verified, so
-    // the executable always comes from the disc this build was translated from.
-    if (!mod_roots.empty()) {
-        if (!disc) {
-            std::fprintf(stderr, "--mod needs a disc image (--disc or [disc] image)\n");
-            return 2;
-        }
-        std::string mod_log;
-        disc = dream::gdrom::ModDisc::wrap(std::move(disc), mod_roots, mod_log);
-        std::printf("%s", mod_log.c_str());
-        if (!mod_log.empty() && mod_log.back() != '\n')
-            std::printf("\n");
-    }
-
     dream::System sys;
     dream::hle::Bios bios(sys);
     bios.attach_disc(disc.get());
@@ -2318,9 +2766,15 @@ int main(int argc, char** argv) {
     dream::maple::Controller* pad_ptr = pad.get();
     // A memory card in the controller's first expansion slot, where the hardware puts one.
     dream::maple::MemoryCard* card_ptr = nullptr;
-    if (!vmu.empty()) {
+    if (!vmu.empty() || !save_file.empty()) {
         auto card = std::make_unique<dream::maple::MemoryCard>();
-        switch (card->load(vmu)) {
+        if (!save_file.empty()) {
+            if (!card->open_shuffle_save(save_file)) {
+                std::fprintf(stderr, "Invalid or unreadable save file %s\n", save_file.c_str());
+                return 2;
+            }
+            std::printf("Save file %s\n", save_file.c_str());
+        } else switch (card->load(vmu)) {
             case dream::maple::CardStatus::Ok:
                 std::printf("memory card %s: %s\n", vmu.c_str(),
                             card->formatted() ? "formatted" : "present but not formatted");
@@ -2361,12 +2815,12 @@ int main(int argc, char** argv) {
     maple.attach(0, std::move(pad));
     // dreamcomp: a vibration pack in every attached controller's slot 1, reported to the window
     // as gamepad rumble for that player. `rumble_fn` stays empty headless.
-    std::function<void(unsigned, float, unsigned)> rumble_fn;
+    std::function<void(unsigned, float, unsigned, unsigned)> rumble_fn;
     auto make_pack = [&rumble_fn](unsigned port) {
         auto pack = std::make_unique<dream::maple::VibrationPack>();
-        pack->on_vibrate = [&rumble_fn, port](float strength, unsigned ms) {
+        pack->on_vibrate = [&rumble_fn, port, source = pack.get()](float strength, unsigned ms) {
             if (rumble_fn)
-                rumble_fn(port, strength, ms);
+                rumble_fn(port, strength, ms, (source->condition >> 16) & 255u);
         };
         return pack;
     };
@@ -2421,6 +2875,47 @@ int main(int argc, char** argv) {
                     scripted.push_back({frame, n.bit});
         }
     }
+#ifdef DREAM_WITH_RENDERER
+    shuffle_files::Picker* picker = nullptr;
+#endif
+    // Online runs are children of the launcher. Pad states and periodic state fingerprints
+    // cross the pipe. Keep the offline path independent of the relay.
+    shuffle_cpu::Ownership ownership;
+    unsigned announced_wait = 0;
+    bool watching_turn = false, had_cpu = false;
+    decltype(sys.memory.on_watch_write) previous_watch;
+    std::uint32_t previous_lo = 0, previous_hi = 0;
+    shuffle_online::Snapshot snapshot;
+    unsigned local_port = 4;
+    shuffle_online::HandHud card_hud;
+    const bool separate_hand = std::getenv("SS_SEPARATE_HAND") != nullptr;
+    std::string last_hand;
+    unsigned online_players = 0;
+    if (const char* n = std::getenv("SS_ONLINE_PLAYERS")) {
+        online_players = static_cast<unsigned>(std::atoi(n));
+        if (online_players < 2 || online_players > 4)
+            return 2;
+        sync_ports(online_players);
+        if (const char* seat = std::getenv("SS_LOCAL_PORT")) {
+            if (seat[0] < '0' || seat[0] >= '0'+static_cast<int>(online_players) || seat[1]) return 2;
+            local_port = static_cast<unsigned>(seat[0]-'0');
+            bool hd = false;
+#ifdef DREAM_WITH_RENDERER
+            if (const char* path = std::getenv("SS_HAND_ATLAS"); path && !separate_hand) {
+                dream::render::png::Image image;
+                hd = dream::render::png::read_file(std::filesystem::path(path),image) &&
+                     card_hud.atlas(image.pixels,image.width);
+            }
+#endif
+            std::vector<std::uint8_t> pvm;
+            if (!hd && disc && dream::gdrom::read_root_file(*disc,"MISCDATA/PUBSPR.PVM",pvm)) {
+                auto faces = shuffle_online::faces(pvm);
+                if (!separate_hand) card_hud.disc(faces);
+                else if (!faces.empty()) std::fprintf(stderr,"SSFACES %s\n",faces.c_str());
+            }
+        }
+    }
+    dream::maple::ControllerState local_pad{};
     sys.spg.on_vblank_out = [&] {
         for (auto* e : dream::host::extensions()) e->on_vblank(sys);
         if (!scripted.empty()) {
@@ -2431,6 +2926,138 @@ int main(int argc, char** argv) {
                     held |= bit;
             pad_ptr->state.buttons = static_cast<std::uint16_t>(0xFFFFu & ~held);
         }
+#ifdef DREAM_WITH_RENDERER
+        if (picker) picker->input(pad_ptr->state);
+#endif
+        if (online_players && sys.spg.frames() >= 1550) {
+            unsigned frame = static_cast<unsigned>(sys.spg.frames() - 1550);
+            static_assert(sizeof(local_pad) == 8);
+            unsigned long long bits = 0;
+            std::memcpy(&bits, &local_pad, sizeof(bits));
+            // Fingerprint before applying this frame's input. No guest memory
+            // from a remote player is ever loaded into the process.
+            const bool checkpoint = frame && frame % 300 == 0;
+            auto* ram = sys.memory.ram();
+            if (local_port < online_players && frame >= 400) {
+                auto cards = shuffle_online::hand(sys.memory,local_port);
+                if (!separate_hand) card_hud.cards = cards;
+                else if (cards != last_hand) {
+                    std::fprintf(stderr,"SSHAND %s\n",cards.c_str());
+                    last_hand = cards;
+                }
+            }
+            unsigned long long fingerprint = 0;
+            if (checkpoint) {
+                fingerprint = snapshot.digest(ram,sys.ctx.pc,sys.ctx.cycles);
+#ifndef __ANDROID__
+                std::fprintf(stderr,"SSBASE %s\n",snapshot.unchanged(ram).c_str());
+#endif
+            }
+            unsigned received, cpu_ports;
+#ifdef __ANDROID__
+            // SDL hosts the game in-process. Exchange only input and state hashes.
+            auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+            if (!env || env->PushLocalFrame(8) != JNI_OK)
+                throw StopRun{"Android online bridge unavailable"};
+            auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+            auto cls = activity ? env->GetObjectClass(activity) : nullptr;
+            auto exchange = cls ? env->GetMethodID(cls,"exchangeFrame","(IJJ)[J") : nullptr;
+            auto row = exchange ? static_cast<jlongArray>(env->CallObjectMethod(
+                activity, exchange, static_cast<jint>(frame), static_cast<jlong>(bits),
+                static_cast<jlong>(fingerprint))) : nullptr;
+            jlong inputs[6]{};
+            bool valid = !env->ExceptionCheck() && row && env->GetArrayLength(row)==static_cast<jsize>(online_players+2);
+            if (valid) env->GetLongArrayRegion(row,0,online_players+2,inputs);
+            if (env->ExceptionCheck()) { env->ExceptionClear(); valid=false; }
+            env->PopLocalFrame(nullptr);
+            if (!valid) throw StopRun{"Android online session ended"};
+            received = inputs[0];
+            cpu_ports = inputs[1];
+#else
+            std::fprintf(stderr, "SSPAD USA-5.0 %u %llu %llu\n", frame, bits, fingerprint);
+            std::fflush(stderr);
+            if (std::scanf("%u %u", &received, &cpu_ports) != 2)
+                throw StopRun{"online session ended"};
+            if (checkpoint && received==0xffffffffu && cpu_ports==frame) {
+                unsigned long long expected;
+                char mask[513]{};
+                if (std::scanf("%llu %512s",&expected,mask)!=2)
+                    throw StopRun{"online repair interrupted"};
+                if (snapshot.restore(ram,mask,sys.ctx.pc,sys.ctx.cycles,expected))
+                    fingerprint = expected;
+                std::fprintf(stderr,"SSFIX %u %llu\n",frame,fingerprint);
+                std::fflush(stderr);
+                if (std::scanf("%u %u",&received,&cpu_ports)!=2)
+                    throw StopRun{"online session ended"};
+            }
+#endif
+            if (received != frame || cpu_ports >= (1u << online_players) - 1u)
+                throw StopRun{"online session ended"};
+            if (checkpoint) snapshot.capture(ram);
+            for (unsigned i = 0; i < online_players; ++i) {
+#ifdef __ANDROID__
+                bits = static_cast<unsigned long long>(inputs[2+i]);
+#else
+                if (std::scanf("%llu", &bits) != 1)
+                    throw StopRun{"online input interrupted"};
+#endif
+                std::memcpy(&port_pads[i]->state, &bits, sizeof(bits));
+            }
+            card_hud.cpu = ((cpu_ports | ownership.waiting()) & (1u << local_port)) != 0;
+            if (frame >= 400 && (cpu_ports || ownership.waiting() || watching_turn ||
+                                 announced_wait || had_cpu)) {
+                if (!shuffle_cpu::supported(sys.memory))
+                    throw StopRun{"unsupported CPU takeover layout"};
+                had_cpu = cpu_ports != 0;
+                ownership.update(sys.memory, cpu_ports);
+                const auto pending = ownership.waiting();
+                for (unsigned i = 0; i < online_players; ++i)
+                    if (pending & (1u << i))
+                        port_pads[i]->state = {};
+                if (pending != announced_wait) {
+                    std::fprintf(stderr, "SSWAIT %u\n", pending);
+                    announced_wait = pending;
+                }
+                // Only divert stores through the watch path while a return is pending.
+                auto& mem = sys.memory;
+                if (pending && !watching_turn) {
+                    if (mem.read32(0x8c088d78u) != 0x22d06d03u ||
+                        mem.read32(0x8c088e8cu) != 0x8c21d804u)
+                        throw StopRun{"unsupported board turn layout"};
+                    previous_watch = std::move(mem.on_watch_write);
+                    previous_lo = mem.watch_lo;
+                    previous_hi = mem.watch_hi;
+                    mem.watch_lo = previous_watch ? std::min(previous_lo, 0x0c21d804u) : 0x0c21d804u;
+                    mem.watch_hi = previous_watch ? std::max(previous_hi, 0x0c21d805u) : 0x0c21d805u;
+                    mem.on_watch_write = [&](std::uint32_t a, std::uint32_t value, unsigned size) {
+                        auto addr = a & 0x1fffffffu;
+                        if (previous_watch && addr >= previous_lo && addr < previous_hi)
+                            previous_watch(a, value, size);
+                        if (size == 1 && addr == 0x0c21d804u)
+                            ownership.on_active_player(sys.memory, sys.ctx.pr, value);
+                    };
+                    watching_turn = true;
+                    mem.refresh_fast_path();
+                } else if (!pending && watching_turn) {
+                    mem.on_watch_write = std::move(previous_watch);
+                    mem.watch_lo = previous_lo;
+                    mem.watch_hi = previous_hi;
+                    watching_turn = false;
+                    mem.refresh_fast_path();
+                }
+            }
+            // Versus defaults to one human. Select the room size before
+            // handing character selection to the connected players.
+            if (frame < 400) {
+                for (unsigned i = 0; i < online_players; ++i)
+                    port_pads[i]->state = {};
+                for (unsigned i = 1; i < online_players; ++i)
+                    if (frame >= 155 + 40*i && frame < 163 + 40*i)
+                        pad_ptr->state.buttons &= ~dream::maple::kRight;
+                if (frame >= 340 && frame < 348)
+                    pad_ptr->state.buttons &= ~dream::maple::kA;
+            }
+        }
         maple.vblank();
     };
 #ifdef DREAM_WITH_RENDERER
@@ -2440,14 +3067,28 @@ int main(int argc, char** argv) {
     std::unique_ptr<Live> live;
     if (window_mode) {
         live = std::make_unique<Live>(sys.memory, pvr);
+        if (online_players) live->online_port = local_port;
+        if (!separate_hand && local_port < online_players) live->hand = &card_hud;
+        live->status_hud.configure(std::getenv("SS_ONLINE_HUD"),online_players,ownership);
         live->writeback = writeback;
         live->hold_last_frame = hold_last || std::getenv("DREAM_HOLD_LAST_FRAME") != nullptr;
         // DREAM_NO_INTERPOLATE=1 turns interpolated frames off whatever the flags and defaults say.
         static const bool no_interpolate = std::getenv("DREAM_NO_INTERPOLATE") != nullptr;
-        live->interpolate = !no_interpolate && (interpolate_frames || interpolate_auto);
+        live->wide_view = wide_view;
+        if (!save_file.empty()) live->files.setup(save_file,card_ptr);
+        picker = &live->files;
+        picker->bus = &maple;
+        live->quick_scene = std::getenv("SS_QUICK_FRAMES") != nullptr;
+        if (wide_view && render_aspect <= 0)
+            render_aspect = ultrawide ? 21.f/9.f : 16.f/9.f;
+        live->target_height = target_height;
+        live->requested_samples = msaa;
+        live->smooth60 = smooth60 && !no_interpolate;
+        live->interp_opts.coherent = live->smooth60;
+        live->interpolate = !no_interpolate && (smooth60 || interpolate_frames || interpolate_auto);
         if (no_interpolate)
             interpolate_frames = interpolate_auto = false;
-        live->interpolate_only_above_60 = interpolate_auto && !interpolate_frames;
+        live->interpolate_only_above_60 = !smooth60 && interpolate_auto && !interpolate_frames;
         live->hide_until_frame = hide_until_frame;
         live->unthrottle_until_frame = unthrottle_until_frame;
         if (!show_when.empty()) {
@@ -2482,12 +3123,9 @@ int main(int argc, char** argv) {
         live->window.set_present_path(present_path);
         live->screenshot_at = screenshot_at;
         live->capture_at = capture_at;
-        // The window names the title being run. The config is the only place that name is written
-        // down for a human, and a config without one still gets a window with a name on it.
-        if (!live->start(
-                scale, validation,
-                cfg.title.empty() ? std::string("Dream Recomp") : cfg.title + " - Dream Recomp",
-                render_aspect, fullscreen)) {
+        const std::string window_title =
+            (cfg.title.empty() ? std::string("Sonic Shuffle") : cfg.title) + " Recompiled";
+        if (!live->start(scale, validation, window_title, render_aspect, fullscreen)) {
             std::fprintf(stderr, "window: %s\n", live->error.c_str());
             return 2;
         }
@@ -2539,7 +3177,7 @@ int main(int argc, char** argv) {
                 if (!lp->menu.is_open())
                     lp->open_menu();
             };
-            hc.set_rumble = [lp](float v) { lp->window.rumble_scale = std::clamp(v, 0.0f, 1.0f); };
+            if (!std::getenv("SS_LAUNCHER")) hc.set_rumble = [lp](float v) { lp->window.rumble_scale = std::clamp(v, 0.0f, 1.0f); };
             hc.set_fullscreen = [lp](bool on) { lp->window.set_fullscreen(on); };
             hc.fullscreen = [lp] { return lp->window.fullscreen(); };
             hc.window_aspect = [lp] {
@@ -2550,15 +3188,15 @@ int main(int argc, char** argv) {
             hc.set_render_scale = [lp](unsigned sc) { lp->want_scale = std::clamp(sc, 1u, 8u); };
             hc.bindings_path = [lp] { return lp->bindings_path; };
             hc.reload_bindings = [lp] { lp->load_bindings(); };
-            hc.set_volume = [&volume_percent](float v) {
+            if (!std::getenv("SS_LAUNCHER")) hc.set_volume = [&volume_percent](float v) {
                 volume_percent = static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 100.0f + 0.5f);
             };
             hc.set_soft_clip = [&soft_clip](bool on) { soft_clip = on; };
         }
         if (rumble_percent != 100)
             std::printf("rumble: %d%%\n", rumble_percent);
-        rumble_fn = [&live](unsigned port, float strength, unsigned ms) {
-            live->window.rumble(port, strength, ms);
+        rumble_fn = [&live](unsigned port, float strength, unsigned ms, unsigned hz) {
+            live->window.rumble(port, strength, ms, hz);
         };
         if (live->overlays.empty())
             std::printf("F1 (or a pad's select button) opens the controller bindings\n");
@@ -2661,6 +3299,11 @@ int main(int argc, char** argv) {
             auto read_pads = [&] {
                 if (!live->poll_input())
                     throw StopRun{"the window was closed"};
+                if (online_players) {
+                    live->read_controls(local_pad, 0);
+                    live->pacing.pads_read();
+                    return;
+                }
                 // Scripted presses win while they are held, so --press still works with a window
                 // open.
                 if (scripted.empty() || pad_ptr->state.buttons == 0xFFFFu)
@@ -2671,7 +3314,7 @@ int main(int argc, char** argv) {
                         live->read_controls(port_pads[port]->state, port);
                 live->pacing.pads_read();
             };
-            if (live->fast_boot) {
+            if (online_players || live->fast_boot) {
                 read_pads();
                 return;
             }

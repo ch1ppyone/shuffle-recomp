@@ -576,6 +576,13 @@ int cmd_game(int argc, char** argv) {
         if (rel.no_fold)
             view_opt.fold_literals = false;
         view_opt.overlay = rel.overlay;
+        for (auto offset : rel.overlay_keys) {
+            if ((offset & 3u) || offset > view.bytes.size() || view.bytes.size() - offset < 4) {
+                std::fprintf(stderr, "invalid overlay key 0x%x for %s\n", offset, stem);
+                return 2;
+            }
+        }
+        view_opt.overlay_keys = rel.overlay_keys;
         view_opt.resume_points.clear();
         for (std::uint32_t a : rel.resume)
             view_opt.resume_points.push_back(to_link_space(cfg, a));

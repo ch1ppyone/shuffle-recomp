@@ -54,8 +54,16 @@ final class TouchOverlay extends View {
     private float startX, startY, startW, startH;
     private float lx, ly, rx, ry, lrR;
 
-    TouchOverlay(Context context) {
+    private final boolean sidePanels;
+
+    static int gameWidth(int width, int height) {
+        int rail = Math.min(width/5, Math.round(height*.34f));
+        return Math.min(height*4/3, width-2*rail);
+    }
+
+    TouchOverlay(Context context, boolean sidePanels) {
         super(context);
+        this.sidePanels = sidePanels;
         density = getResources().getDisplayMetrics().density;
         for (int i = 0; i < pointerButton.length; ++i) pointerButton[i] = -1;
 
@@ -104,6 +112,21 @@ final class TouchOverlay extends View {
         ly = lrR + 16f * density;
         rx = w - lrR - 16f * density;
         ry = lrR + 16f * density;
+        if (sidePanels) {
+            float rail = (w-gameWidth(w,h))*.5f;
+            float size = Math.min(rail, h*.44f);
+            padX = startX = lx = rail*.5f;
+            faceCx = rx = w-padX;
+            padY = faceCy = h*.69f;
+            padRadius = size*.285f;
+            faceR = size*.14f;
+            faceGap = size*.30f;
+            startW = size*.44f;
+            startH = size*.15f;
+            startY = h*.345f;
+            lrR = size*.12f;
+            ly = ry = h*.155f;
+        }
     }
 
     // Xbox diamond: Y top, X left, B right, A bottom.

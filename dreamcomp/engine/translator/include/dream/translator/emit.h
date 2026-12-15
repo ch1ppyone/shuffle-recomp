@@ -54,6 +54,7 @@ struct EmitOptions {
     // it costs a constructor and destructor per call even when no harness is installed.
     bool replay_hooks = false;
     bool irq_checks = true;  // interrupt polls at entry and back-edges (ADR 7)
+    std::vector<std::uint32_t> overlay_keys;  // immutable 32-bit words, relative to load base
     bool overlay = false;    // table entries carry the code words they were translated from
     // Guest PCs a saved context can resume at inside a translated function, even where no branch
     // or call makes them an ordinary block start. A VBlank can preempt between any two

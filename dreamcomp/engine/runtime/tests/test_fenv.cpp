@@ -1,6 +1,7 @@
 #include <cstring>
 
 #include "dream/runtime/fenv.h"
+#include "dream/runtime/sh4/ops.h"
 
 #include "doctest.h"
 
@@ -62,4 +63,35 @@ TEST_CASE("current() reads back what apply() set") {
     apply(Mode{Rounding::Nearest, false});
     CHECK(current() == Mode{Rounding::Nearest, false});
     reset_host();
+}
+
+TEST_CASE("FDIV gives guest code a stable invalid-result sign") {
+    using dream::sh4::guest_fdiv;
+    volatile float zero = 0.0f;
+    const auto infinity = std::bit_cast<float>(0x7f800000u);
+    CHECK(bits(guest_fdiv(float(zero), -zero)) == 0xffc00000u);
+    CHECK(bits(guest_fdiv(infinity, infinity)) == 0xffc00000u);
+    CHECK(std::bit_cast<std::uint64_t>(guest_fdiv(double(zero), 0.0)) == 0xfff8000000000000ull);
+    CHECK(bits(guest_fdiv(std::bit_cast<float>(0x7fc00123u), 1.0f)) == 0x7fc00123u);
+    CHECK(bits(guest_fdiv(-0.0f, 1.0f)) == 0x80000000u);
+    CHECK(bits(guest_fdiv(1.0f, -zero)) == 0xff800000u);
+    CHECK(guest_fdiv(3.0f, 2.0f) == 1.5f);
+}
+
+TEST_CASE("Invalid SH4 arithmetic uses the same NaN sign across hosts") {
+    using namespace dream::sh4;
+    volatile float zero = 0.0f;
+    const float inf = std::bit_cast<float>(0x7f800000u);
+    CHECK(bits(guest_fmul(float(zero), inf)) == 0xffc00000u);
+    CHECK(bits(guest_fadd(inf, -inf)) == 0xffc00000u);
+    CHECK(bits(guest_fsub(inf, inf)) == 0xffc00000u);
+    CHECK(bits(guest_fsqrt(-1.0f)) == 0xffc00000u);
+    CHECK(bits(fmac(inf, zero, 1.0f)) == 0xffc00000u);
+    Ctx ctx{};
+    ctx.fr[0] = inf;
+    fipr(ctx, 4, 0);
+    CHECK(bits(ctx.fr[3]) == 0xffc00000u);
+    ctx.fr[3] = 0.0f;
+    ftrv(ctx, 0);
+    CHECK(bits(ctx.fr[0]) == 0xffc00000u);
 }

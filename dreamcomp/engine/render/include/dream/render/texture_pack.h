@@ -41,6 +41,10 @@ std::vector<std::uint8_t> texture_hash_input(const TextureInfo& info, const std:
 bool texture_hash(const TextureInfo& info, const std::uint8_t* vram, std::size_t vram_size,
                   const std::uint32_t* palette, std::uint64_t& out);
 
+// Secondary pack lookup only: SmallVQ images can share the unused part of the codebook.
+bool small_vq_hash(const TextureInfo& info, const std::uint8_t* vram, std::size_t vram_size,
+                   std::uint64_t& out);
+
 // "1555", "565", "4444", "yuv422", "bump", "pal4", "pal8", prefixed "vq" when compressed and
 // suffixed "mm" when mipmapped: "vq565mm".
 std::string texture_format_name(const TextureInfo& info);

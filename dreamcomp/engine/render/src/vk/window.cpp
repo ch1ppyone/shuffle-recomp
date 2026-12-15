@@ -1,11 +1,17 @@
 // See window.h.
 #include "dream/render/vk/window.h"
+#include "dream/render/png.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <string_view>
 #include <cstdio>
 #include <mutex>
 
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #ifdef _WIN32
@@ -67,6 +73,19 @@ void Window::pump_events(int timeout_ms) {
 
 Window::~Window() {
     destroy();
+}
+
+void Window::set_icon(const unsigned char* bytes, std::size_t size) {
+    png::Image icon;
+    if (!window_ || !png::decode(bytes, size, icon)) return;
+    auto* surface = SDL_CreateSurfaceFrom(static_cast<int>(icon.width), static_cast<int>(icon.height),
+                                          SDL_PIXELFORMAT_RGBA32, icon.pixels.data(),
+                                          static_cast<int>(icon.width * 4));
+    if (!surface || !SDL_SetWindowIcon(window_, surface))
+        std::fprintf(stderr, "window icon: %s\n", SDL_GetError());
+    else
+        std::printf("window icon: %ux%u\n", icon.width, icon.height);
+    if (surface) SDL_DestroySurface(surface);
 }
 
 bool Window::create(const char* title, int width, int height, bool want_validation, bool hidden) {
@@ -424,10 +443,26 @@ bool Window::recreate_swapchain() {
     return create_swapchain();
 }
 
+PromptDevice Window::prompt_device() const {
+    if (!active_pad_) return PromptDevice::Keyboard;
+    auto* pad=SDL_GetGamepadFromID(active_pad_);
+    if (!pad) return PromptDevice::Keyboard;
+    const auto type=SDL_GetRealGamepadType(pad);
+    if (type==SDL_GAMEPAD_TYPE_PS3) return PromptDevice::PlayStation3;
+    if (type==SDL_GAMEPAD_TYPE_XBOX360) return PromptDevice::Xbox360;
+    if (type==SDL_GAMEPAD_TYPE_PS4 ||
+        type==SDL_GAMEPAD_TYPE_PS5 || SDL_GetGamepadVendor(pad)==0x054c ||
+        SDL_GetGamepadButtonLabel(pad,SDL_GAMEPAD_BUTTON_SOUTH)==SDL_GAMEPAD_BUTTON_LABEL_CROSS)
+        return PromptDevice::PlayStation;
+    return PromptDevice::Xbox;
+}
+
 void Window::refresh_devices() {
     for (SDL_Gamepad* g : pads_)
-        if (g)
+        if (g) {
+            SDL_RumbleGamepad(g, 0, 0, 0);
             SDL_CloseGamepad(g);
+        }
     pads_.clear();
     devices_.clear();
     devices_.push_back("KEYBOARD");
@@ -442,6 +477,23 @@ void Window::refresh_devices() {
         }
         SDL_free(ids);
     }
+    if (!active_pad_ || !SDL_GetGamepadFromID(active_pad_))
+        active_pad_=pads_.empty() ? 0 : SDL_GetGamepadID(pads_.front());
+#ifdef __ANDROID__
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if (!env) return;
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!activity) return;
+    auto cls = env->GetObjectClass(activity);
+    auto notify = cls ? env->GetMethodID(cls, "onGamepadPresence", "(Z)V") : nullptr;
+    if (notify) env->CallVoidMethod(activity, notify, pads_.empty() ? JNI_FALSE : JNI_TRUE);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+#endif
 }
 
 void Window::set_bindings(const Bindings& b) {
@@ -520,6 +572,8 @@ bool Window::poll() {
         while (SDL_PollEvent(&ev)) batch.push_back(ev);
     }
     for (const SDL_Event& ev : batch) {
+        if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            for (unsigned p = 0; p < pads_.size(); ++p) rumble(p, 0, 0);
         // dreamcomp: a host overlay sees each event first and may keep it.
         if (event_filter && ev.type != SDL_EVENT_QUIT &&
             ev.type != SDL_EVENT_WINDOW_CLOSE_REQUESTED && event_filter(&ev))
@@ -534,6 +588,8 @@ bool Window::poll() {
                 // Hot-plug: rebuild the list and drop every held state. A pad yanked mid-race must
                 // release the accelerator rather than leave it held at its last value.
                 refresh_devices();
+                if (ev.type==SDL_EVENT_GAMEPAD_ADDED && SDL_GetGamepadFromID(ev.gdevice.which))
+                    active_pad_=ev.gdevice.which;
                 for (unsigned p = 0; p < kMaxPlayers; ++p)
                     for (unsigned i = 0; i < kPadControlCount; ++i) {
                         pad_held_[p][i] = false;
@@ -543,6 +599,9 @@ bool Window::poll() {
                     }
                 break;
             case SDL_EVENT_KEY_DOWN:
+                if (!ev.key.repeat && !capturing_)
+                    for (const auto& slot : key_) for (const auto& key : slot)
+                        if (key.source==BindSource::Key && key.code==ev.key.scancode) active_pad_=0;
                 if (capturing_ && !captured_this_poll) {
                     captured_this_poll = true;
                     captured_ = true;
@@ -562,6 +621,7 @@ bool Window::poll() {
                 }
                 break;
             case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                if (!capturing_) active_pad_=ev.gbutton.which;
                 if (capturing_ && !captured_this_poll) {
                     if (const char* n = SDL_GetGamepadStringForButton(
                             static_cast<SDL_GamepadButton>(ev.gbutton.button));
@@ -574,6 +634,9 @@ bool Window::poll() {
                 }
                 break;
             case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                // Require a deliberate movement, well outside resting stick drift.
+                if (!capturing_ && std::abs(ev.gaxis.value)>std::max(16000,bindings_.deadzone_percent*328))
+                    active_pad_=ev.gaxis.which;
                 // Well past any plausible dead zone, so resting drift never binds an axis by
                 // itself while the user is thinking about which button to press.
                 if (capturing_ && !captured_this_poll && std::abs(ev.gaxis.value) > 20000) {
@@ -799,12 +862,30 @@ float Window::pad_value(unsigned player, PadControl c) const noexcept {
                                                           : 0.0f;
 }
 
-void Window::rumble(unsigned player, float strength, unsigned ms) noexcept {
+void Window::rumble(unsigned player, float strength, unsigned ms, unsigned hz) noexcept {
     if (player >= pads_.size() || !pads_[player])
         return;
     const float s = std::clamp(strength * rumble_scale, 0.0f, 1.0f);
-    const auto level = static_cast<Uint16>(s * 65535.0f);
-    SDL_RumbleGamepad(pads_[player], level, level, s > 0.0f ? ms : 0u);
+    static const std::string_view mode = []() -> std::string_view {
+        if (const auto* name = std::getenv("SS_RUMBLE_MODE")) return name;
+        return "dynamic";
+    }();
+    float low = s, high = s;
+    if (mode != "classic") {
+        // A slow shake favours the heavy motor. A short, high-frequency
+        // impact favours the light one. Preserve the requested duration.
+        const float blend = hz ? std::clamp((float(hz) - 15.f) / 85.f, 0.f, 1.f)
+                               : (ms < 150 ? .8f : .25f);
+        low *= 1.f - .65f * blend;
+        high *= .35f + .65f * blend;
+        if (mode == "soft") {
+            low *= .55f;
+            high *= .4f;
+        }
+    }
+    if (!ms) low = high = 0;
+    SDL_RumbleGamepad(pads_[player], static_cast<Uint16>(low * 65535.f),
+                      static_cast<Uint16>(high * 65535.f), s > 0.f ? ms : 0u);
 }
 
 bool Window::held(Control c) const noexcept {
@@ -1005,8 +1086,10 @@ void Window::destroy() {
     }
     ctx_.destroy();
     for (SDL_Gamepad* g : pads_)
-        if (g)
+        if (g) {
+            SDL_RumbleGamepad(g, 0, 0, 0);
             SDL_CloseGamepad(g);
+        }
     pads_.clear();
     devices_.clear();
     if (window_) {

@@ -1,5 +1,5 @@
 #include "dream/runtime/gdrom/disc.h"
-#include "dream/runtime/gdrom/mod_disc.h"
+#include "dream/runtime/gdrom/iso9660.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -55,8 +55,8 @@ bool Disc::read_user(std::uint32_t lba, std::uint8_t* out) {
             std::memcpy(out, raw, kUserBytes);
             return true;
         case 2352:
-            std::memcpy(out, raw + 16, kUserBytes);
-            return true;  // mode 1: sync 12, header 4
+            std::memcpy(out, raw + (t->mode2 ? 24 : 16), kUserBytes);
+            return true;  // Mode 2 has an additional eight-byte subheader.
         case 2336:
             std::memcpy(out, raw + 8, kUserBytes);
             return true;  // mode 2 form 1 without sync
@@ -129,10 +129,15 @@ public:
                 ls >> file;
             }
             ls >> offset;
+            if (!number || number > 99 || files_.count(number) ||
+                (ssize != 2048 && ssize != 2336 && ssize != 2352)) {
+                error = "invalid GDI track";
+                return false;
+            }
             const auto fpath = dir / file;
             std::error_code ec;
             const auto fsize = std::filesystem::file_size(fpath, ec);
-            if (ec) {
+            if (ec || offset >= fsize || fsize-offset < ssize) {
                 error = "GDI track file missing: " + fpath.string();
                 return false;
             }
@@ -150,6 +155,73 @@ public:
             return false;
         }
         finish_tracks();
+        return true;
+    }
+
+    // DiscJuggler stores session descriptors after the interleaved track data.
+    // Read sectors directly from the image, ignoring embedded source filenames.
+    bool open_cdi(const std::filesystem::path& path, std::string& error) {
+        path_ = path.string();
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        error = "invalid or incomplete CDI";
+        if (!in || in.tellg() < 10) return false;
+        const auto size = static_cast<std::uint64_t>(in.tellg());
+        auto read = [&](unsigned count = 4) {
+            unsigned char b[4]{};
+            in.read(reinterpret_cast<char*>(b), count);
+            return unsigned(b[0]) | unsigned(b[1]) << 8 | unsigned(b[2]) << 16 | unsigned(b[3]) << 24;
+        };
+        in.seekg(-8, std::ios::end);
+        const auto version = read(), offset = read();
+        if (version < 0x80000004u || version > 0x80000006u || !offset || offset >= size) return false;
+        const auto header = version == 0x80000006u ? size-offset : offset;
+        if (header > size-10) return false;
+        in.seekg(static_cast<std::streamoff>(header));
+        const auto sessions = read(2);
+        if (!sessions || sessions > 99) return false;
+        std::uint64_t pos = 0;
+        bool data = false;
+        for (unsigned session=0; session<sessions; ++session) {
+            const auto count = read(2);
+            if (tracks_.size()+count > 99) return false;
+            for (unsigned i=0; i<count; ++i) {
+                if (read()) in.ignore(8);
+                for (int j=0; j<2; ++j) {
+                    if (read()!=0x10000 || read(2)!=0 || read()!=0xffffffffu) return false;
+                }
+                in.ignore(4);
+                in.ignore(read(1)+19);
+                if (read()==0x80000000u) in.ignore(8);
+                in.ignore(2);
+                const auto gap=read(), length=read();
+                in.ignore(6);
+                const auto mode=read();
+                in.ignore(12);
+                const auto lba=read(), total=read();
+                in.ignore(16);
+                const auto format=read();
+                in.ignore(29);
+                if (version!=0x80000004u) {
+                    in.ignore(5);
+                    if (read()==0xffffffffu) in.ignore(78);
+                }
+                if (!in || in.tellg()>static_cast<std::streamoff>(size-8) ||
+                    mode>2 || format>2 || !length || gap>total || length>total-gap ||
+                    lba>0xffffff || length>0xffffff-lba) return false;
+                constexpr unsigned sizes[]{2048,2336,2352};
+                const unsigned stride=sizes[format];
+                if (total>(header-pos)/stride) return false;
+                const auto number=static_cast<unsigned>(tracks_.size()+1);
+                tracks_.push_back({number,lba,length,stride,mode!=0,mode==2});
+                files_[number]={path_,pos+std::uint64_t(gap)*stride};
+                pos+=std::uint64_t(total)*stride;
+                data |= mode!=0;
+            }
+            if (session+1<sessions) in.ignore(version==0x80000004u ? 12 : 13);
+        }
+        if (!data) return false;
+        finish_tracks();
+        error.clear();
         return true;
     }
 
@@ -214,6 +286,10 @@ public:
                 Pending p;
                 std::string mode;
                 ls >> p.number >> mode;
+                if (!ls || !p.number || p.number>99 || file.empty()) {
+                    error="invalid CUE track";
+                    return false;
+                }
                 p.data = mode != "AUDIO";
                 p.ssize = mode.find("2048") != std::string::npos ? 2048u : 2352u;
                 p.file = file;
@@ -233,6 +309,10 @@ public:
             const auto fsize = std::filesystem::file_size(p.file, ec);
             const std::uint64_t offset = static_cast<std::uint64_t>(skip) * p.ssize;
             Track t;
+            if (ec || offset>=fsize || fsize-offset<p.ssize || files_.count(p.number)) {
+                error="invalid CUE track offset or number";
+                return false;
+            }
             t.number = p.number;
             t.lba = p.file_lba + skip;
             t.sector_size = p.ssize;
@@ -482,6 +562,10 @@ bool read_root_file(Disc& disc, std::string name, std::vector<std::uint8_t>& out
 std::unique_ptr<Disc> open_disc(const std::filesystem::path& path, std::string& error) {
     std::string ext = path.extension().string();
     for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (ext == ".cdi") {
+        auto d = std::make_unique<GdiDisc>();
+        return d->open_cdi(path, error) ? std::unique_ptr<Disc>(std::move(d)) : nullptr;
+    }
     if (ext == ".gdi") {
         auto d = std::make_unique<GdiDisc>();
         return d->open(path, error) ? std::unique_ptr<Disc>(std::move(d)) : nullptr;

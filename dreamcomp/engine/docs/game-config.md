@@ -78,6 +78,14 @@ release fault). Signatures cover the function's own extent, never its literal po
 `<id>_reloc_<dest>_2`, `_3`, ... with function names suffixed to keep them distinct; the game's
 CMakeLists derives the same unit names from the TOML.
 
+When two overlays have identical instruction signatures but use different literal pools,
+set `overlay_keys = [0, 0xa8]` on the corresponding `overlay = true` relocations.
+Each key is a four-byte aligned offset from the image base. The translator records
+the original 32-bit value there. Dispatch and resume require all keys to match the
+current guest RAM in addition to the function signature. Choose immutable words
+that distinguish the images, such as a header entry pointer and a constant from its
+literal pool. Omit keys for ordinary overlays.
+
 ## Symbols file (`symbols.tsv`)
 
 Tab-separated `address<TAB>name<TAB>source`, `#` comments, hand-editable. Produce it from a Ghidra

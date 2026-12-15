@@ -38,6 +38,8 @@ struct NonLocalReturn {
 // Registers a translation unit's function table; called from a static initialiser the emitter
 // generates. Tables from several units are merged.
 void register_functions(const FunctionEntry* entries, std::size_t count) noexcept;
+using OverlayMatch = bool (*)(::dream::Memory&);
+void register_functions(const FunctionEntry* entries, std::size_t count, OverlayMatch match) noexcept;
 
 // Looks the guest address up in the merged table. Returns nullptr when untranslated. Entries with
 // a signature are only returned when `m` is given and the words match memory at `address`.

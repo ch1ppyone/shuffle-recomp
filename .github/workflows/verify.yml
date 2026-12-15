@@ -1,18 +1,22 @@
 name: Verify
-
-on:
-  push:
-  pull_request:
-
+on: [push, pull_request]
 jobs:
   source-audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - name: Check repository contents
+      - name: Check distribution contents
         run: |
-          ! find . -type f \( -iname '*.chd' -o -iname '*.gdi' -o -iname '*.cue' -o -iname '*.iso' -o -iname '*.bin' -o -iname '*.pvr' \) -not -path './.git/*' | grep .
-          ! grep -RIni --exclude-dir=.git --exclude-dir=dreamcomp --exclude='*.lock' \
-            -E 'localization|russian|русск|--mod|mod/' src game android scripts README.md THIRD_PARTY_NOTICES.md
+          if git ls-files | grep -Eiv '^dreamcomp/engine/tests/sh4/' | grep -Ei '\.(chd|gdi|cdi|cue|iso|bin|pvr|pvm|sfd|vmu|sav)$|(^|/)extracted/|temporary-server[.]'; then
+            exit 1
+          fi
+          python3 -m compileall -q launcher scripts
+          docker compose -f server/compose.yaml config -q
+      - name: Run launcher and relay tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pyqt6 python3-pyqt6.qtwebsockets
+          bash scripts/build-cdirip.sh
+          /usr/bin/python3 -m unittest launcher.test_cdi launcher.test_profiles launcher.test_handheld launcher.test_online

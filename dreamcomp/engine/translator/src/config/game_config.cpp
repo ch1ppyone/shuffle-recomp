@@ -156,6 +156,12 @@ bool finish(const toml::table& t, const std::filesystem::path& dir, GameConfig& 
                 return false;
             r.no_fold = rv["no_fold"].value_or(false);
             r.overlay = rv["overlay"].value_or(false);
+            if (!get_u32_list(rv["overlay_keys"], "relocations.overlay_keys", r.overlay_keys, error))
+                return false;
+            if (!r.overlay && !r.overlay_keys.empty()) {
+                error = "overlay_keys requires overlay = true";
+                return false;
+            }
             c.relocations.push_back(r);
         }
     }

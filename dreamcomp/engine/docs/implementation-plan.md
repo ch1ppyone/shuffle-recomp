@@ -124,7 +124,6 @@ Not estimated. Ordered by expected value:
 3. Selective HLE of hot Ninja and Kamui routines identified by FID, once profiling justifies it.
 4. Register-level GD-ROM, if a later title bypasses the BIOS syscalls.
 5. Linux and Windows on ARM64.
-6. Mod API and per-game project template so third parties can add titles without touching the core.
 
 ## 7. Tools and materials
 

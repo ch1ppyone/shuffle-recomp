@@ -28,6 +28,22 @@ layout(location = 0) out vec4 colour;
 // looking at. Beyond that the extra taps buy less than they cost.
 const int kMaxTaps = 4;
 
+// Reduce stair steps near dark outlines. Leave straight edges, flat areas
+// and separate overlay layers untouched. Downsampling already resolves detail.
+vec3 outlineAA(vec3 c) {
+    if (push.mode.y < 0.5) return c;
+    vec2 d = push.texel * min(push.taps, vec2(2.0));
+    vec3 l = textureLod(image, v_uv - vec2(d.x,0), 0).rgb;
+    vec3 r = textureLod(image, v_uv + vec2(d.x,0), 0).rgb;
+    vec3 t = textureLod(image, v_uv - vec2(0,d.y), 0).rgb;
+    vec3 b = textureLod(image, v_uv + vec2(0,d.y), 0).rgb;
+    const vec3 lum = vec3(.299,.587,.114);
+    vec2 grad = abs(vec2(dot(l-r,lum),dot(t-b,lum)));
+    float dark = min(dot(c,lum),min(min(dot(l,lum),dot(r,lum)),min(dot(t,lum),dot(b,lum))));
+    float weight = smoothstep(.08,.32,min(grad.x,grad.y)) * (1.-smoothstep(.10,.28,dark));
+    return mix(c, (l+r+t+b)*.25, .36*weight/max(push.taps.x,1.));
+}
+
 void main() {
     // The covering triangle reaches past the image once it is letterboxed or pillarboxed: nothing
     // outside the image is drawn, so the bars keep the clear colour (dreamcomp; this used to smear
@@ -42,7 +58,7 @@ void main() {
     const ivec2 n = ivec2(clamp(ceil(push.taps - 0.05), vec2(1.0), vec2(float(kMaxTaps))));
     if (n.x == 1 && n.y == 1) {
         const vec4 t = texture(image, v_uv);
-        colour = push.mode.x > 0.5 ? t : vec4(t.rgb, 1.0);
+        colour = push.mode.x > 0.5 ? t : vec4(outlineAA(t.rgb), 1.0);
         return;
     }
     // Taps are spread one source texel apart and centred on the output pixel, so the footprint is
@@ -53,5 +69,5 @@ void main() {
         for (int x = 0; x < n.x; ++x)
             sum += texture(image, first + vec2(float(x), float(y)) * push.texel);
     sum /= float(n.x * n.y);
-    colour = push.mode.x > 0.5 ? sum : vec4(sum.rgb, 1.0);
+    colour = push.mode.x > 0.5 ? sum : vec4(outlineAA(sum.rgb), 1.0);
 }

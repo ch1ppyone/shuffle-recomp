@@ -88,6 +88,7 @@ public:
     // error() set; a machine with no display is an ordinary failure, not an exception. `hidden`
     // creates the window without mapping it; show() maps it later (a scripted boot can keep the
     // logo sequence off screen and reveal the game when it is ready).
+    void set_icon(const unsigned char* bytes, std::size_t size);
     bool create(const char* title, int width, int height, bool want_validation,
                 bool hidden = false);
     void destroy();
@@ -157,6 +158,7 @@ public:
     // never take the menu key away and leave no way back.
 
     // Resolves the portable names in `b` to SDL codes once, here, rather than per frame.
+    PromptDevice prompt_device() const;
     void set_bindings(const Bindings& b);
     const Bindings& bindings() const noexcept { return bindings_; }
 
@@ -170,7 +172,7 @@ public:
     float pad_value(unsigned player, PadControl c) const noexcept;
     // Rumble on the pad driving `player`, strength 0..1 scaled by rumble_scale, for `ms`
     // milliseconds (0 stops). No-op without a pad or rumble motor.
-    void rumble(unsigned player, float strength, unsigned ms) noexcept;
+    void rumble(unsigned player, float strength, unsigned ms, unsigned hz = 0) noexcept;
     float rumble_scale = 1.0f;
 
     bool pad_held(PadControl c) const noexcept;
@@ -235,6 +237,7 @@ private:
     struct EventQueue;
     std::shared_ptr<EventQueue> queue_;  // events pumped for poll() in threaded mode
     bool fullscreen_ = false;
+    std::uint32_t active_pad_ = 0; // SDL joystick ID, zero for keyboard
     std::string error_;
 
     // One binding resolved to the codes SDL actually compares against.

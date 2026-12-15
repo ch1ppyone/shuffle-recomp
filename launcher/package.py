@@ -67,6 +67,10 @@ def main() -> int:
     else:
         game_dir = output / "game"
         bundle = output / ("SonicShuffleLauncher.exe" if sys.platform == "win32" else "SonicShuffleLauncher")
+    shutil.copytree(ROOT / 'launcher/assets', game_dir.parent / 'launcher/assets', dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns('*.pid', '*.tmp', 'temporary-server.txt'))
+    (game_dir.parent / 'docs/images').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / 'docs/images/logo.png', game_dir.parent / 'docs/images/logo.png')
     icon_source = ROOT / "launcher" / "icon.svg"
     if icon_source.is_file():
         shutil.copy2(icon_source, game_dir.parent / "icon.svg")
@@ -88,6 +92,14 @@ def main() -> int:
             (tools_dir / cdirip.name).chmod((tools_dir / cdirip.name).stat().st_mode | 0o111)
     if sys.platform != "win32":
         (game_dir / game.name).chmod((game_dir / game.name).stat().st_mode | 0o111)
+    if sys.platform.startswith("linux"):
+        shutil.copy2(ROOT / "launcher/LINUX.md", output / "LINUX.md")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            shutil.copy2(ROOT / name, output / name)
+        if args.cdirip:
+            shutil.copytree(ROOT / "third_party/cdirip", output / "source/cdirip",
+                            dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.o", "*.exe", "cdirip"))
+    subprocess.run([sys.executable, str(ROOT / "scripts/bundle-server.py"), str(output)], check=True)
     shutil.rmtree(work, ignore_errors=True)
     print(f"Release bundle: {bundle}")
     print("No disc image or extracted game data was copied.")

@@ -31,6 +31,7 @@ MatchStats match_frames(const Frame& older, const Frame& newer, unsigned window,
                         std::vector<StripPair>& out);
 
 struct BlendOptions {
+    bool coherent = false;  // share motion between duplicated mesh and outline vertices
     float t = 0.5f;               // 0 = older, 1 = newer
     unsigned window = 8;          // match lookahead
     float max_jump = 64.0f;       // a paired vertex moving further (guest px) is not blended

@@ -98,11 +98,12 @@ function(dream_add_game id)
   separate_arguments(DREAM_TRANSLATE_EXTRA_FLAGS)
   # A cross build (Windows from macOS, dreamcomp port extension) translates with a translator
   # built for the build host: the target-platform dream-translate.exe cannot run here. The host
-  # path is passed in DREAM_TRANSLATE_TOOL, and no target dependency is added for it.
+  # path is passed in DREAM_TRANSLATE_TOOL. Track the file so rebuilding the host
+  # translator also regenerates the game sources in incremental cross builds.
   set(_translate_dep dream-translate)
   set(_translate_cmd dream-translate)
   if(DREAM_TRANSLATE_TOOL)
-    set(_translate_dep "")
+    set(_translate_dep "${DREAM_TRANSLATE_TOOL}")
     set(_translate_cmd ${DREAM_TRANSLATE_TOOL})
   elseif(ANDROID)
     message(FATAL_ERROR "dream_add_game(${id}): Android builds need -DDREAM_TRANSLATE_TOOL= "

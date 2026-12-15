@@ -9,7 +9,6 @@
 | Runtime | `engine/runtime/` | Guest memory map, SH-4 context, scheduler, Holly interrupts, PVR2 TA/SPG, AICA + ARM7, GD-ROM and BIOS HLE, Maple, dev interpreter fallback | GPL-2.0 |
 | Renderer / window / audio | `engine/render/`, `engine/audio/` | Vulkan PVR2 renderer, presenter, SDL3 window + input, SDL3 audio sink | GPL-2.0 |
 | Launcher | `engine/runtime/boot/boot_main.cpp` | `main()`: flags, wiring, pacing, report | GPL-2.0 |
-| **Frontend** | `src/frontend/`, `frontend/` (`dreamcomp_frontend`, optional) | The launcher before the game (disc check, Load/Start Game) and the settings panel, also over the running game on Escape / pad Select ([FRONTEND.md](FRONTEND.md)); RmlUi + FreeType fetched at configure time | GPL-2.0 (RmlUi MIT, FreeType FTL/GPL-2.0) |
 | **dreamcomp port layer** | `include/dreamcomp/`, `src/` (`dreamcomp_core`) | Launcher extension: settings, bare-launch defaults, widescreen, presentation; port API (`PortInfo`); hook macros | GPL-2.0 |
 | **Port** | `ports/<slug>/` (own repo) | `game/<id>.toml`, port sources (`PortInfo`, hooks, enhancements), docs | GPL-2.0 |
 
@@ -32,7 +31,6 @@ build/game/gen/<id>.cpp, <id>_reloc_*.cpp            (generated, never edited, n
 
 | Point | Mechanism | Used for |
 |---|---|---|
-| A guest function | `[hooks]` in the TOML + `DC_HOOK_ENTRY/EXIT` in port code ([HOOKS.md](HOOKS.md)) | Replace or wrap game code: widescreen projection, HUD, camera, cheats, mods |
 | Command line | `dream::host::Extension::adjust_args` / `parse_arg` | Settings-driven defaults; new flags |
 | Boot | `Extension::on_start`, `PortInfo::on_start` | Apply settings, install patches |
 | Each vblank | `Extension::on_vblank`, `PortInfo::widescreen`, `PortInfo::on_vblank` | Re-assert RAM values the game recomputes |
@@ -45,7 +43,6 @@ All callbacks run on the guest thread. The guest is single-threaded and determin
 ## Settings
 
 `Settings` (`include/dreamcomp/settings.h`) is a `key = value` file per port in the platform
-config directory. The launcher ([FRONTEND.md](FRONTEND.md)) edits it and writes it on Apply /
 Start Game. Keys in use:
 
 | Key | Values (default) | Engine flag added by `src/core.cpp` |
@@ -63,7 +60,6 @@ Start Game. Keys in use:
 | `sharp_2d` | `true` (default) / `false` | 1:1 2D quads point sampled when upscaled ([HUD.md](HUD.md) "Sharp 2D") |
 | `texture_pack` | directory, `off`, unset = `<settings dir>/textures` if present | `--texture-pack` ([TEXTURE-PACKS.md](TEXTURE-PACKS.md)) |
 | `dump_textures` | `true`/`false` | `--dump-textures <settings dir>/texture_dump` |
-| `mods` | `name1,name2` (first wins) | `--mod <settings dir>/mods/<name>` each ([MODS.md](MODS.md)) |
 
 Command-line flags override for one run and are only
 saved with `--save-settings`, so test runs never leave choices behind in the player's file.

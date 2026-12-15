@@ -3,7 +3,7 @@
 
 The launcher selects the player's original disc image, configures the display and
 controller bindings, starts the native game and keeps a complete log of the run.
-It has no mod, patch, or translation loading path.
+Save slots and file overrides are shared with the native runtime.
 """
 from __future__ import annotations
 
@@ -15,13 +15,24 @@ import os
 import shutil
 import subprocess
 import sys
+import struct
+import tempfile
 import threading
 import time
 from copy import deepcopy
 from pathlib import Path
 
+if __package__:
+    from .online import Online
+    from .hand import ATLAS
+    from .profiles import Slots
+else:
+    from online import Online
+    from hand import ATLAS
+    from profiles import Slots
+
 from PyQt6.QtCore import QObject, QThread, QTimer, Qt, QUrl, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QDesktopServices, QFont, QKeyEvent, QTextCursor
+from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QFont, QKeyEvent, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -32,7 +43,7 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
+    QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -47,7 +58,7 @@ from PyQt6.QtWidgets import (
 )
 
 APP_NAME = "Sonic Shuffle Recompiled"
-APP_VERSION = "1.1"
+APP_VERSION = "0.2.0"
 
 
 # ---------------------------------------------------------------------------
@@ -75,6 +86,79 @@ def data_dir() -> Path:
         base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "sonicshuffle"
     base.mkdir(parents=True, exist_ok=True)
     return base
+
+
+
+def slots():
+    return Slots(data_dir() / 'Saves')
+
+
+def legacy_files():
+    base = Path(os.environ.get('APPDATA', data_dir().parent)) if os.name == 'nt' else data_dir().parent
+    yield base / 'dreamcomp/sonicshuffle/vmu_a1.bin'
+
+
+def assets():
+    return app_dir() / 'launcher/assets'
+
+
+def routes():
+    return json.loads((assets() / 'routes.json').read_text(encoding='utf-8'))
+
+
+def configure_game(settings, command, env):
+    slot = settings['slot']
+    store = slots()
+    route = settings.get('route', 'play')
+    temporary = None
+    env.update(SS_ORIGINAL='1', SS_LAUNCHER='1', SS_SAVE_SLOT=str(slot), SS_AF=str(settings['af']),
+               SS_EDGE_AA=str(int(settings['edges'])), SS_RUMBLE_MODE=settings['rumble_mode'],
+               SS_PROMPTS=settings['prompts'], SS_PROMPT_ATLAS=str(assets() / 'Prompts.png'),
+               SS_SAVE_FONT=str(assets() / 'english-font.png'))
+    for channel in ('music', 'effects', 'voices'):
+        env['SS_' + channel.upper()] = str(settings[channel])
+    for key in ('SS_SKIP_BOOT', 'SS_QUICK_FRAMES', 'SS_ORIGINAL_SHADOWS', 'SS_EN_FONT', 'SS_DEBUG_MENU',
+                'SS_MG_GENERAL', 'SS_MG_CLEAR', 'SS_MG_SPECIAL', 'SS_EVENT_INDEX'):
+        env.pop(key, None)
+    if settings['skip'] or route != 'play':
+        env['SS_SKIP_BOOT'] = '1'
+    env['SS_TITLE_LOGO'] = str(app_dir() / 'docs/images/logo.png') if settings.get('recompiled_logo', True) else ''
+    if settings['font']:
+        env['SS_EN_FONT'] = env['SS_SAVE_FONT']
+    if not settings['shadows']:
+        env['SS_ORIGINAL_SHADOWS'] = '1'
+    if settings['aspect'] == '16:10':
+        command.extend(['--wide-view', '--render-aspect', '1.6'])
+    elif settings['aspect'] == '21:9':
+        command.append('--ultrawide')
+    if settings['height']:
+        command.extend(['--height', str(settings['height'])])
+    command.extend(['--rumble', str(settings['rumble'])])
+    if settings['hd']:
+        folder = Path(settings['pack'])
+        if not settings['pack'] or not folder.is_dir() or not any(folder.glob('*.png')):
+            raise ValueError('Choose the HD texture folder containing PNG files in Extras.')
+        command.extend(['--texture-pack', str(folder)])
+    if route == 'play':
+        save = store.file(slot)
+        save.parent.mkdir(parents=True, exist_ok=True)
+        if slot == 1:
+            for old in legacy_files():
+                store.migrate(old)
+        if save.exists():
+            store.backup(slot, automatic=True)
+    else:
+        _, _, variables, buttons = routes()[route]
+        env.update(variables, SS_DEBUG_MENU='1')
+        presses = [f'{button}@{1000+50*i}' for i, button in enumerate(buttons)]
+        confirm = max(1350,1100+len(buttons)*50)
+        env['SS_QUICK_FRAMES'] = str(confirm + 25)
+        presses.append(f'a@{confirm}')
+        command.extend(['--press', ','.join(presses), '--hide-until-frame', '1550'])
+        temporary = Path(tempfile.mkdtemp(prefix='shuffle-quick-'))
+        save = temporary / 'Quick.sav'
+    command.extend(['--save-file', str(save)])
+    return temporary
 
 
 def settings_file() -> Path:
@@ -457,10 +541,19 @@ class LauncherModel:
                     return False, f"Invalid: CHD version {version} is not supported (need v5)."
                 return True, f"Valid CHD image: {path.name}  •  {size_text}"
             if suffix == ".cdi":
+                # DiscJuggler stores the version and session offset in the trailer.
+                # cdirip uses an absolute offset for v2/v3 and a distance from EOF for v3.5.
+                if size < 10:
+                    return False, "Invalid: CDI image is too short."
                 with path.open("rb") as stream:
-                    header = stream.read(4)
-                if header[:3] != b"CDI":
-                    return False, "Invalid: CDI header was not recognised."
+                    stream.seek(-8, os.SEEK_END)
+                    version, offset = struct.unpack("<II", stream.read(8))
+                    start = size - offset if version == 0x80000006 else offset
+                    if version not in (0x80000004, 0x80000005, 0x80000006) or not 0 < start <= size - 10:
+                        return False, "Invalid: CDI version or session offset."
+                    stream.seek(start)
+                    if stream.read(2) == bytes(2):
+                        return False, "Invalid: CDI has no sessions."
                 return True, f"Valid CDI image: {path.name}  •  {size_text}"
             text = path.read_text(encoding="utf-8", errors="replace")
             if not text.strip():
@@ -540,6 +633,12 @@ class LauncherModel:
         prepared = Path(manifest.get("prepared_path", ""))
         if not prepared.is_file():
             return None
+        if image.suffix.lower() == ".cdi":
+            try:
+                if prepared.name != "disc.gdi" or cls.image_fingerprint(prepared) != manifest.get("converted_fingerprint"):
+                    return None
+            except OSError:
+                return None
         return manifest
 
     @classmethod
@@ -578,31 +677,33 @@ class LauncherModel:
                 raise FileNotFoundError(
                     "CDI support is missing: tools/cdirip.exe was not bundled."
                 )
-            cache = data_dir() / "images" / fingerprint
-            cue = next(iter(sorted(cache.glob("*.cue"))), None) if cache.is_dir() else None
-            if cue is None:
-                cache.mkdir(parents=True, exist_ok=True)
+            cached = cls.prepared_for(image)
+            if cached:
+                return cached
+            images = data_dir() / "images"
+            images.mkdir(parents=True, exist_ok=True)
+            # Never reuse a partially written CUE from an earlier conversion.
+            cache = Path(tempfile.mkdtemp(prefix=fingerprint + "-", dir=images))
+            try:
                 emit(f"converting CDI to {cache} …")
-                result = subprocess.run(
-                    [str(converter), str(image), str(cache), "-bin", "-full"],
-                    check=False,
-                    cwd=str(cache),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                )
-                cues = sorted(cache.glob("*.cue"))
-                if not cues:
-                    detail = (result.stdout or "").strip().splitlines()[-1:] or ["no output"]
-                    raise RuntimeError("CDI conversion failed: " + detail[0])
-                cue = cues[0]
-            manifest["prepared_path"] = str(cue)
-            manifest["cache_dir"] = str(cache)
+                if __package__:
+                    from .cdi import convert
+                else:
+                    from cdi import convert
+                cue = convert(converter, resolved, cache)
+                manifest.update(prepared_path=str(cue), cache_dir=str(cache),
+                                converted_fingerprint=cls.image_fingerprint(cue))
+                cls.save_manifest(manifest)
+            except Exception:
+                shutil.rmtree(cache, ignore_errors=True)
+                raise
             emit(f"CDI tracks ready: {cue.name}")
+        else:
+            cls.save_manifest(manifest)
         if old.get("source_key") == manifest["source_key"] and old.get("cache_dir"):
-            if old.get("cache_dir") != manifest["cache_dir"]:
-                shutil.rmtree(old["cache_dir"], ignore_errors=True)
-        cls.save_manifest(manifest)
+            previous = Path(old["cache_dir"])
+            if previous.parent == data_dir() / "images" and str(previous) != manifest["cache_dir"]:
+                shutil.rmtree(previous, ignore_errors=True)
         emit("image prepared; launch is enabled")
         return manifest
 
@@ -622,6 +723,8 @@ class LauncherModel:
     def cdirip() -> Path | None:
         name = "cdirip.exe" if os.name == "nt" else "cdirip"
         candidates = (app_dir() / "tools" / name, app_dir() / name)
+        if not getattr(sys, "frozen", False):
+            candidates += (app_dir() / ".deps" / "cdirip" / name,)
         return next((candidate for candidate in candidates if candidate.is_file()), None)
 
     @staticmethod
@@ -668,6 +771,8 @@ class LauncherModel:
         image: Path,
         settings: dict,
         log: SessionLog,
+        players: int = 0,
+        seat: int = -1,
     ) -> tuple[subprocess.Popen, Path | None]:
         executable = self.executable()
         if executable is None:
@@ -700,11 +805,12 @@ class LauncherModel:
         if settings["fullscreen"]:
             command.append("--fullscreen")
         if settings["aspect"] == "16:9":
-            command += ["--render-aspect", "1.7778"]
+            command.append("--wide-view")
+        command += ["--msaa", str(settings.get("msaa", 1))]
         interpolation = settings.get("interpolation", "off")
         env = os.environ.copy()
-        if interpolation == "auto":
-            command.append("--interpolate-auto")
+        if interpolation in ("auto", "smooth60"):
+            command.append("--smooth60" if interpolation == "smooth60" else "--interpolate-auto")
             env.pop("DREAM_NO_INTERPOLATE", None)
         else:
             env["DREAM_NO_INTERPOLATE"] = "1"
@@ -714,6 +820,24 @@ class LauncherModel:
                 env["VK_ICD_FILENAMES"] = str(icd)
                 env["VK_DRIVER_FILES"] = str(icd)
                 log.write(f"vulkan ICD: {icd}")
+        env.pop('SS_SEPARATE_HAND', None)
+        env.pop('SS_HAND_ATLAS', None)
+        env.pop('SS_ONLINE_HUD', None)
+        env.pop('SS_LOCAL_PORT', None)
+        env.pop('SS_ONLINE_PLAYERS', None)
+        if players:
+            settings = dict(settings,route='menu0',hd=False)
+            env['SS_ONLINE_PLAYERS'] = str(players)
+            if 0 <= seat < players:
+                env['SS_LOCAL_PORT'] = str(seat)
+                if settings.get('separate_hand'):
+                    env['SS_SEPARATE_HAND'] = '1'
+                elif settings.get('pack'):
+                    env['SS_HAND_ATLAS'] = str(Path(settings['pack']).expanduser().resolve()/ATLAS)
+            command.extend(['--rtc-seed','123456789','--unthrottled','--present-mode','immediate'])
+        temporary = configure_game(settings, command, env)
+        if players and temporary:
+            env['SS_ONLINE_HUD'] = str(temporary/'online-hud.png')
         creationflags = 0
         if os.name == "nt":
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -727,13 +851,13 @@ class LauncherModel:
             process = subprocess.Popen(
                 command,
                 cwd=str(app_dir()),
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE if players else subprocess.DEVNULL,
                 stdout=stream,
-                stderr=subprocess.STDOUT,
+                stderr=subprocess.PIPE if players else subprocess.STDOUT,
                 env=env,
                 creationflags=creationflags,
             )
-        return process, None
+        return process, temporary
 
 
 def _size_text(size: int) -> str:
@@ -1003,11 +1127,13 @@ class LauncherWindow(QMainWindow):
         }
 
         self.setWindowTitle(APP_NAME)
-        self.setMinimumSize(920, 660)
-        self.resize(1080, 840)
+        self.setMinimumSize(640, 560)
+        self.resize(694, min(806, self.screen().availableGeometry().height() - 48))
         self._build_ui()
         self._apply_style()
         self._load_state()
+        if '--online' in sys.argv:
+            self.tabs.setCurrentWidget(self.online.page)
 
         self.process_timer = QTimer(self)
         self.process_timer.setInterval(300)
@@ -1022,53 +1148,205 @@ class LauncherWindow(QMainWindow):
 
     # -- UI ----------------------------------------------------------------
 
-    def _build_ui(self) -> None:
+    def _build_ui(self):
         central = QWidget()
+        central.setObjectName('shell')
         self.setCentralWidget(central)
         outer = QVBoxLayout(central)
-        outer.setContentsMargins(28, 22, 28, 18)
-        outer.setSpacing(14)
-
-        header = QHBoxLayout()
-        header_text = QVBoxLayout()
-        header_text.setSpacing(2)
-        title = QLabel("SONIC SHUFFLE")
-        title.setObjectName("headerTitle")
-        header_text.addWidget(title)
-        subtitle = QLabel("RECOMPILED NATIVE PORT")
-        subtitle.setObjectName("headerSubtitle")
-        header_text.addWidget(subtitle)
-        header.addLayout(header_text)
-        header.addStretch(1)
-        badge = QLabel(f"LAUNCHER {APP_VERSION}")
-        badge.setObjectName("badge")
-        header.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
-        outer.addLayout(header)
-
-        accent = QFrame()
-        accent.setObjectName("accent")
-        accent.setFixedHeight(4)
-        outer.addWidget(accent)
-
+        outer.setContentsMargins(26, 12, 26, 22)
+        outer.setSpacing(10)
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setFixedHeight(104)
+        pix = QPixmap(str(app_dir() / 'docs/images/logo.png'))
+        if pix.isNull():
+            logo.setText('SONIC SHUFFLE   /   RECOMPILED')
+        else:
+            pix = pix.scaledToHeight(208, Qt.TransformationMode.SmoothTransformation)
+            pix.setDevicePixelRatio(2)
+            logo.setPixmap(pix)
+        outer.addWidget(logo)
+        self.options = {}
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setExpanding(True)
         self.game_tab = self._build_game_tab()
         self.controls_tab = self._build_controls_tab()
         self.logs_tab = self._build_logs_tab()
-        self.tabs.addTab(self.game_tab, "Game")
-        self.tabs.addTab(self.controls_tab, "Controls")
-        self.tabs.addTab(self.logs_tab, "Logs")
+        self.save_tab = self._saves()
+        self.online = Online(self, data_dir() / "OnlineSaves")
+        for name, page in [('Game',self.game_tab), ('Online',self.online.page), ('Video',self.video_tab), ('Extras',self._extras()),
+                           ('Saves',self.save_tab),
+                           ('Controls',self.controls_tab), ('Logs',self.logs_tab)]:
+            if page is not None:
+                self.tabs.addTab(page, name)
+        self.tabs.currentChanged.connect(lambda _: self._refresh_slots())
         outer.addWidget(self.tabs, 1)
-
         footer = QHBoxLayout()
-        self.footer_status = QLabel("Ready.")
-        self.footer_status.setObjectName("footer")
+        self.footer_status = QLabel('Ready')
+        self.footer_status.setObjectName('note')
         footer.addWidget(self.footer_status, 1)
-        log_hint = QLabel(f"Logs: {logs_dir()}")
-        log_hint.setObjectName("footer")
-        log_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        footer.addWidget(log_hint, 0, Qt.AlignmentFlag.AlignRight)
+        self.slot_badge = QPushButton()
+        self.slot_badge.setObjectName('link')
+        self.slot_badge.clicked.connect(lambda: self.tabs.setCurrentWidget(self.save_tab))
+        footer.addWidget(self.slot_badge)
         outer.addLayout(footer)
+        buttons = QHBoxLayout()
+        self.stop_button = QPushButton('Stop Game')
+        self.stop_button.clicked.connect(self._stop_game)
+        self.stop_button.setEnabled(False)
+        self.stop_button.hide()
+        buttons.addWidget(self.stop_button)
+        self.launch_button = QPushButton('▶    Launch Game')
+        self.launch_button.setObjectName('launch')
+        self.launch_button.setFixedHeight(52)
+        self.launch_button.setEnabled(False)
+        self.launch_button.clicked.connect(self._launch)
+        buttons.addWidget(self.launch_button, 1)
+        outer.addLayout(buttons)
+        self.game_status = self.footer_status
+        self.tabs.currentChanged.connect(self.online_footer)
+        self.route.currentIndexChanged.connect(self._refresh_slots)
+        self._refresh_slots()
+
+    def _check(self, layout, key, title, default=True):
+        box = QCheckBox(title)
+        box.setChecked(bool(self.model.data.get(key, default)))
+        self.options[key] = box.isChecked
+        layout.addWidget(box)
+        return box
+
+    def _choice(self, layout, key, label, values):
+        row = QHBoxLayout()
+        row.addWidget(QLabel(label), 1)
+        combo = QComboBox()
+        for title, value in values:
+            combo.addItem(title, value)
+        combo.setMinimumWidth(222)
+        combo.setCurrentIndex(max(0, combo.findData(self.model.data.get(key))))
+        self.options[key] = combo.currentData
+        row.addWidget(combo)
+        layout.addLayout(row)
+        return combo
+
+    def _slider(self, layout, key, title):
+        row = QHBoxLayout()
+        label = QLabel(title)
+        label.setMinimumWidth(110)
+        row.addWidget(label)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0,100)
+        slider.setValue(int(self.model.data.get(key, 100)))
+        value = QLabel(f'{slider.value()}%')
+        value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        value.setFixedWidth(52)
+        slider.valueChanged.connect(lambda n: value.setText(f'{n}%'))
+        row.addWidget(slider, 1)
+        row.addWidget(value)
+        layout.addLayout(row)
+        self.options[key] = slider.value
+        return slider
+
+    def _extras(self):
+        page, _, body = self._scroll_page()
+        card, layout = self._card('GAME ART')
+        self._check(layout, 'recompiled_logo', 'Recompiled logo')
+        self._check(layout, 'font', 'HD dialogue and subtitles')
+        self._check(layout, 'shadows', 'Dynamic character shadows')
+        default = data_dir() / 'Textures' / 'HD-4x-v1'
+        enable_hd = self._check(layout, "hd", "HD texture pack", False)
+        row = QHBoxLayout()
+        self.pack = QLineEdit(self.model.data.get('pack', str(default)))
+        row.addWidget(self.pack,1)
+        browse = QPushButton('Choose folder')
+        browse.clicked.connect(lambda: self.pack.setText(
+            QFileDialog.getExistingDirectory(self,'HD texture pack',self.pack.text()) or self.pack.text()))
+        row.addWidget(browse)
+        if __package__:
+            from .hd_pack import controls
+        else:
+            from hd_pack import controls
+        controls(self, layout, assets(), default, self.pack, enable_hd)
+        layout.addLayout(row)
+        body.addWidget(card)
+        card, layout = self._card('CONTROLLER')
+        self._choice(layout,'prompts','Button icons', [('Automatic','auto'),('Keyboard','keyboard'),
+            ('PlayStation','ps'),('Xbox','xbox'),('PlayStation 3','ps3'),('Xbox 360','xbox360'),('Dreamcast','dc')])
+        self._choice(layout,'rumble_mode','Rumble profile',[(x.title(),x) for x in ('dynamic','soft','classic')])
+        self._slider(layout, 'rumble', 'Strength')
+        body.addWidget(card)
+        body.addStretch()
+        return page
+
+    def _saves(self):
+        page, _, body = self._scroll_page()
+        card, layout = self._card('SAVE FILES')
+        self.slot = self.model.data.get('slot', 1)
+        self.slot_buttons = []
+        for n in range(1,4):
+            button = QPushButton()
+            button.setObjectName('slot')
+            button.setCheckable(True)
+            button.clicked.connect(lambda _, i=n: self._select_slot(i))
+            self.slot_buttons.append(button)
+            layout.addWidget(button)
+        row = QHBoxLayout()
+        folder = QPushButton('Open folder')
+        folder.clicked.connect(lambda: self._open_folder(slots().root))
+        row.addWidget(folder)
+        row.addStretch()
+        self.backup = QPushButton('Back up now')
+        self.backup.clicked.connect(lambda: self._save_action(False))
+        row.addWidget(self.backup)
+        layout.addLayout(row)
+        body.addWidget(card)
+        card, layout = self._card('BACKUPS')
+        self.copies = QComboBox()
+        layout.addWidget(self.copies)
+        self.restore = QPushButton('Restore selected backup')
+        self.restore.clicked.connect(lambda: self._save_action(True))
+        layout.addWidget(self.restore)
+        layout.addWidget(QLabel('Restoring keeps a copy of the current file.'))
+        body.addWidget(card)
+        body.addStretch()
+        return page
+
+    def _open_folder(self, path):
+        path.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def _select_slot(self, slot):
+        self.slot = slot
+        self._refresh_slots()
+
+    def _refresh_slots(self):
+        store = slots()
+        self.slot_badge.setText(f'Save File {self.slot}   ›' if self.route.currentData() == 'play'
+                                else 'Quick launch  ·  Temporary save')
+        for n, button in enumerate(self.slot_buttons, 1):
+            file = store.file(n)
+            date = datetime.datetime.fromtimestamp(file.stat().st_mtime).strftime('%d %b %Y   %H:%M') if file.is_file() else 'New game'
+            button.setChecked(n == self.slot)
+            button.setText(('✓    ' if n == self.slot else '      ') + f'Save File {n}       ·       {date}')
+        self.backup.setEnabled(store.file(self.slot).is_file())
+        self.copies.clear()
+        for path in sorted(store.backups(self.slot).glob('*.sav'), reverse=True):
+            self.copies.addItem(path.stem, path)
+        self.restore.setEnabled(bool(self.copies.count()))
+        if not self.copies.count():
+            self.copies.addItem('No backups yet')
+
+    def _save_action(self, restore):
+        try:
+            if restore:
+                if QMessageBox.question(self, 'Restore backup', f'Restore Save File {self.slot}?') != QMessageBox.StandardButton.Yes:
+                    return
+                slots().restore(self.slot, self.copies.currentData())
+            else:
+                slots().backup(self.slot)
+            self._refresh_slots()
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self, 'Save files', str(exc))
 
     @staticmethod
     def _scroll_page() -> tuple[QScrollArea, QWidget, QVBoxLayout]:
@@ -1078,8 +1356,8 @@ class LauncherWindow(QMainWindow):
         content = QWidget()
         content.setObjectName("page")
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(18, 18, 18, 18)
-        layout.setSpacing(16)
+        layout.setContentsMargins(1, 13, 9, 3)
+        layout.setSpacing(12)
         scroll.setWidget(content)
         return scroll, content, layout
 
@@ -1088,8 +1366,8 @@ class LauncherWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("card")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(18, 11, 18, 11)
+        layout.setSpacing(10)
         label = QLabel(title)
         label.setObjectName("section")
         layout.addWidget(label)
@@ -1104,8 +1382,13 @@ class LauncherWindow(QMainWindow):
         self.disc_edit = QLineEdit()
         self.disc_edit.setPlaceholderText("Select a CHD, GDI, CUE, or CDI image…")
         self.disc_edit.setMinimumHeight(36)
+        self.disc_edit.setReadOnly(True)
+        self.disc_edit.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.disc_edit.hide()
+        self.disc_name = QLabel('Choose your game image')
+        self.disc_name.setWordWrap(True)
         self.disc_edit.textChanged.connect(self._on_disc_changed)
-        disc_row.addWidget(self.disc_edit, 1)
+        disc_row.addWidget(self.disc_name, 1)
         self.browse_button = QPushButton("Browse…")
         self.browse_button.setObjectName("secondary")
         self.browse_button.setMinimumHeight(36)
@@ -1116,7 +1399,7 @@ class LauncherWindow(QMainWindow):
         action_row = QHBoxLayout()
         action_row.setSpacing(10)
         self.prepare_button = QPushButton("Prepare image")
-        self.prepare_button.setObjectName("launch")
+        self.prepare_button.setObjectName("secondary")
         self.prepare_button.setMinimumHeight(40)
         self.prepare_button.clicked.connect(lambda: self._prepare_image(notify=True))
         action_row.addWidget(self.prepare_button)
@@ -1125,17 +1408,11 @@ class LauncherWindow(QMainWindow):
         self.rebuild_button.setMinimumHeight(40)
         self.rebuild_button.clicked.connect(self._rebuild_image)
         action_row.addWidget(self.rebuild_button)
-        action_row.addStretch(1)
-        disc_layout.addLayout(action_row)
-
-        self.status = QLabel(
-            "Select your original disc image, then prepare it once. "
-            "The native game is already built; preparing validates the image and "
-            "converts a CDI into a cached CUE/GDI. Your disc is never modified."
-        )
+        self.status = QLabel("Choose a game image to begin.")
         self.status.setObjectName("status")
         self.status.setWordWrap(True)
-        disc_layout.addWidget(self.status)
+        action_row.addWidget(self.status, 1)
+        disc_layout.addLayout(action_row)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
@@ -1144,7 +1421,22 @@ class LauncherWindow(QMainWindow):
         disc_layout.addWidget(self.progress)
         layout.addWidget(disc_card)
 
-        settings_card, settings_layout = self._card("DISPLAY & AUDIO")
+        card, launch = self._card("LAUNCH OPTIONS")
+        self.route = self._choice(launch,'route','Start at',[(name if key=='play' else group+'  /  '+name,key)
+                                  for key,(group,name,_,_) in routes().items()])
+        self.route.setMaxVisibleItems(12)
+        self.route.setCurrentIndex(0)
+        self._check(launch,'skip','Skip intro')
+        layout.addWidget(card)
+        card, audio = self._card("AUDIO")
+        self.volume_slider = self._slider(audio,'volume','Master')
+        for channel in ('Music','Effects','Voices'):
+            self._slider(audio,channel.lower(),channel)
+        layout.addWidget(card)
+        layout.addStretch()
+        self.game_scroll = scroll
+        self.video_tab, _, layout = self._scroll_page()
+        settings_card, settings_layout = self._card("DISPLAY")
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(12)
@@ -1161,27 +1453,15 @@ class LauncherWindow(QMainWindow):
 
         self.aspect_box = QComboBox()
         self.aspect_box.addItem("4:3  —  native", "4:3")
-        self.aspect_box.addItem("16:9  —  widescreen", "16:9")
+        self.aspect_box.addItem("16:9  —  expanded view", "16:9")
+        self.aspect_box.addItem("16:10  —  handheld", "16:10")
+        self.aspect_box.addItem("21:9  —  ultrawide", "21:9")
         self.aspect_box.setMinimumHeight(36)
         grid.addWidget(QLabel("Display aspect"), 1, 0)
         grid.addWidget(self.aspect_box, 1, 1)
 
-        volume_row = QHBoxLayout()
-        volume_row.setSpacing(12)
-        self.volume_slider = QSlider(Qt.Orientation.Horizontal)
-        self.volume_slider.setRange(0, 100)
-        self.volume_slider.setMinimumHeight(30)
-        self.volume_value = QLabel("100 %")
-        self.volume_value.setObjectName("value")
-        self.volume_value.setFixedWidth(56)
-        self.volume_slider.valueChanged.connect(
-            lambda value: self.volume_value.setText(f"{value} %")
-        )
-        volume_row.addWidget(self.volume_slider, 1)
-        volume_row.addWidget(self.volume_value)
-        grid.addWidget(QLabel("Volume"), 2, 0)
-        grid.addLayout(volume_row, 2, 1)
-
+        for pixels in (800,1080,1440,2160):
+            self.scale_box.addItem(f'{pixels}p',pixels)
         self.fullscreen_box = QCheckBox("Start in fullscreen")
         self.fullscreen_box.setMinimumHeight(30)
         grid.addWidget(QLabel("Window"), 3, 0)
@@ -1190,54 +1470,39 @@ class LauncherWindow(QMainWindow):
         self.interpolation_box = QComboBox()
         self.interpolation_box.addItem("Off  —  fastest", "off")
         self.interpolation_box.addItem("Auto  —  above 60 Hz", "auto")
+        self.interpolation_box.addItem("60 FPS  —  smooth 30 Hz scenes", "smooth60")
         self.interpolation_box.setMinimumHeight(36)
         grid.addWidget(QLabel("Frame interpolation"), 4, 0)
         grid.addWidget(self.interpolation_box, 4, 1)
+        self.msaa_box = QComboBox()
+        for samples in (1, 2, 4):
+            self.msaa_box.addItem("Off" if samples == 1 else f"MSAA {samples}×", samples)
+        self.msaa_box.setMinimumHeight(36)
+        grid.addWidget(QLabel("Edge smoothing"), 5, 0)
+        grid.addWidget(self.msaa_box, 5, 1)
+        self.aspect_box.currentIndexChanged.connect(self._resolution_labels)
         settings_layout.addLayout(grid)
 
         preset_row = QHBoxLayout()
-        preset = QPushButton("Fast preset: 1x, no interpolation")
+        preset = QPushButton("Fast  ·  1×")
         preset.setObjectName("secondary")
         preset.setMinimumHeight(34)
         preset.clicked.connect(self._apply_fast_preset)
         preset_row.addWidget(preset)
-        preset_row.addStretch(1)
+        self.deck_button = QPushButton("Steam Deck  ·  1280 × 800")
+        self.deck_button.setObjectName("secondary")
+        self.deck_button.setMinimumHeight(34)
+        self.deck_button.setToolTip("Experimental • Fullscreen, 4× filtering, MSAA off, smooth 60 FPS offline")
+        self.deck_button.clicked.connect(self._apply_deck_preset)
+        preset_row.addWidget(self.deck_button)
         settings_layout.addLayout(preset_row)
 
-        hint = QLabel(
-            "Controller bindings live on the Controls tab. Both keyboard and gamepad "
-            "remain active in-game. Higher scales render more pixels; use 1x–2x on "
-            "laptops, Wine, or virtual machines."
-        )
-        hint.setObjectName("note")
-        hint.setWordWrap(True)
-        settings_layout.addWidget(hint)
         layout.addWidget(settings_card)
-
-        launch_card, launch_layout = self._card("LAUNCH")
-        self.game_status = QLabel("Waiting for a valid disc image.")
-        self.game_status.setObjectName("status")
-        self.game_status.setWordWrap(True)
-        launch_layout.addWidget(self.game_status)
-        launch_row = QHBoxLayout()
-        launch_row.addStretch(1)
-        self.stop_button = QPushButton("Stop Game")
-        self.stop_button.setObjectName("danger")
-        self.stop_button.setMinimumHeight(40)
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self._stop_game)
-        launch_row.addWidget(self.stop_button)
-        self.launch_button = QPushButton("Launch Game")
-        self.launch_button.setObjectName("launch")
-        self.launch_button.setMinimumHeight(46)
-        self.launch_button.setMinimumWidth(200)
-        self.launch_button.setEnabled(False)
-        self.launch_button.clicked.connect(self._launch)
-        launch_row.addWidget(self.launch_button)
-        launch_layout.addLayout(launch_row)
-        layout.addWidget(launch_card)
-        layout.addStretch(1)
-        self.game_scroll = scroll
+        card, fx = self._card("IMAGE QUALITY")
+        self.filter_box = self._choice(fx, 'af', 'Anisotropic filtering', [(f'{n}×',n) for n in (16,8,4,2,1)])
+        self.edge_box = self._check(fx,'edges','Smooth character outlines')
+        layout.addWidget(card)
+        layout.addStretch()
         return scroll
 
     def _build_controls_tab(self) -> QWidget:
@@ -1403,96 +1668,34 @@ class LauncherWindow(QMainWindow):
 
     # -- Style -------------------------------------------------------------
 
-    def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #061b48; color: #f8fbff; font-size: 14px; }
-            QWidget#page { background: transparent; }
-            QLabel, QCheckBox { background: transparent; }
-            QTabWidget, QTabBar { background: transparent; }
-            QStackedWidget, QStackedWidget > QWidget { background: transparent; }
-            #headerTitle { color: #ffffff; font-size: 30px; font-weight: 800; letter-spacing: 2px; }
-            #headerSubtitle { color: #8fb8f5; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
-            #badge { background: #0c2c67; color: #ffd52e; border: 1px solid #3272cb;
-                     border-radius: 10px; padding: 5px 12px; font-size: 11px; font-weight: 800; }
-            #accent { background: #ffd52e; border-radius: 2px; }
-            #card { background: #0c2c67; border: 2px solid #164a96; border-radius: 14px; }
-            #section { color: #ffd52e; font-size: 13px; font-weight: 800; letter-spacing: 1px; }
-            #status, #note { color: #b8d5ff; font-size: 12px; }
-            #value { color: #ffffff; font-weight: 700; }
-            #columnHeader { color: #8fb8f5; font-size: 11px; font-weight: 800; letter-spacing: 1px; }
-            #footer { color: #7f9cc9; font-size: 11px; }
-            #mono { color: #9fc4f5; font-family: "Consolas", "Menlo", monospace; font-size: 11px; }
-            #dialogTitle { color: #ffffff; font-size: 20px; font-weight: 800; }
-            #capture { background: #041535; border: 2px solid #3272cb; border-radius: 10px;
-                       color: #ffd52e; font-size: 22px; font-weight: 800; padding: 12px; }
-            QLineEdit, QComboBox { background: #041535; border: 1px solid #3272cb;
-                                   border-radius: 8px; padding: 8px 10px; min-height: 20px;
-                                   color: #ffffff; selection-background-color: #ffd52e;
-                                   selection-color: #082052; }
-            QLineEdit:focus, QComboBox:focus { border: 2px solid #ffd52e; }
-            QComboBox QAbstractItemView { background: #041535; color: #ffffff;
-                                          selection-background-color: #ffd52e;
-                                          selection-color: #082052; border: 1px solid #3272cb; }
-            QPushButton { background: #ffd52e; color: #082052; border: none; border-radius: 8px;
-                          padding: 8px 18px; min-height: 20px; font-weight: 800; }
-            QPushButton:hover { background: #ffe878; }
-            QPushButton:pressed { background: #e6bd18; }
-            QPushButton:disabled { background: #4a628f; color: #b8c7df; }
-            QPushButton#secondary { background: #123a78; color: #dbe8ff; border: 1px solid #3272cb; }
-            QPushButton#secondary:hover { background: #1a4a94; }
-            QPushButton#secondary:disabled { background: #2a3f63; color: #7f95b8; border-color: #3c5680; }
-            QPushButton#danger { background: #d64545; color: #ffffff; }
-            QPushButton#danger:hover { background: #e65c5c; }
-            QPushButton#danger:disabled { background: #4a628f; color: #b8c7df; }
-            QPushButton#launch { background: #ffcf1b; font-size: 15px; padding: 10px 30px; }
-            QPushButton#launch:disabled { background: #4a628f; color: #b8c7df; }
-            QPushButton#bind:disabled { background: #1a3157; color: #7f95b8; border-color: #3c5680; }
-            QPushButton#bind { background: #041535; color: #ffffff; border: 1px solid #3272cb;
-                               text-align: left; padding: 8px 12px; font-weight: 600; }
-            QPushButton#bind:hover { border: 2px solid #ffd52e; }
-            QCheckBox { color: #f8fbff; spacing: 8px; }
-            QCheckBox::indicator { width: 18px; height: 18px; border-radius: 4px;
-                                   border: 1px solid #3272cb; background: #041535; }
-            QCheckBox::indicator:checked { background: #ffd52e; border: 1px solid #ffd52e; }
-            QSlider::groove:horizontal { height: 6px; background: #041535; border-radius: 3px; }
-            QSlider::sub-page:horizontal { background: #ffd52e; border-radius: 3px; }
-            QSlider::handle:horizontal { background: #ffffff; width: 16px; margin: -5px 0;
-                                         border-radius: 8px; }
-            QTabWidget::pane { border: 2px solid #164a96; border-radius: 14px; background: #082457; }
-            QTabBar::tab { background: #08265a; color: #b8d5ff; padding: 10px 28px;
-                           margin-right: 4px; border-top-left-radius: 8px;
-                           border-top-right-radius: 8px; font-weight: 700; }
-            QTabBar::tab:selected { background: #ffd52e; color: #082052; }
-            QTabBar::tab:hover:!selected { background: #123a78; }
-            QTabWidget#innerTabs::pane { border: none; background: transparent; }
-            QScrollArea { border: none; background: transparent; }
-            QScrollBar:vertical { background: #041535; width: 12px; border-radius: 6px; }
-            QScrollBar::handle:vertical { background: #3272cb; border-radius: 6px; min-height: 30px; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-            QProgressBar { border: 0; background: #041535; height: 4px; border-radius: 2px; }
-            QProgressBar::chunk { background: #ffd52e; border-radius: 2px; }
-            QPlainTextEdit { background: #041535; color: #cfe2ff; border: 1px solid #3272cb;
-                             border-radius: 8px; font-family: "Consolas", "Menlo", monospace;
-                             font-size: 12px; padding: 8px; }
-            QMessageBox { background: #0c2c67; }
-            """
-        )
+    def _apply_style(self):
+        theme = (assets() / 'theme.qss').read_text(encoding='utf-8')
+        for icon in ('arrow','check'):
+            theme = theme.replace('@'+icon, '"' + (assets() / (icon+'.svg')).as_posix() + '"')
+        self.setStyleSheet(theme)
+        self._resolution_labels()
 
-    # -- State -------------------------------------------------------------
+    def _resolution_labels(self):
+        ratio = {'16:10':16/10, '16:9':16/9, '21:9':21/9, '4:3':4/3}[self.aspect_box.currentData()]
+        for index in range(self.scale_box.count()):
+            value = self.scale_box.itemData(index)
+            height = value if value > 8 else 480 * value
+            label = f'{value}p' if value > 8 else f'{value}×'
+            self.scale_box.setItemText(index, f'{label}   ·   {round(height*ratio)} × {height}')
 
     def _load_state(self) -> None:
         data = self.model.data
         saved_disc = str(data.get("disc", ""))
         self.disc_edit.setText(saved_disc)
-        index = self.scale_box.findData(int(data.get("scale", 2)))
+        index = self.scale_box.findData(int(data.get("height") or data.get("scale", 2)))
         self.scale_box.setCurrentIndex(index if index >= 0 else 1)
-        index = self.aspect_box.findData(data.get("aspect", "4:3"))
+        index = self.aspect_box.findData(data.get("aspect", "16:9"))
         self.aspect_box.setCurrentIndex(index if index >= 0 else 0)
         self.volume_slider.setValue(int(data.get("volume", 100)))
         self.fullscreen_box.setChecked(bool(data.get("fullscreen", False)))
-        index = self.interpolation_box.findData(data.get("interpolation", "off"))
+        index = self.interpolation_box.findData(data.get("interpolation", "smooth60"))
         self.interpolation_box.setCurrentIndex(index if index >= 0 else 0)
+        self.msaa_box.setCurrentIndex(max(0, self.msaa_box.findData(data.get("msaa", 4))))
         self.deadzone_slider.setValue(int(self.model.deadzone))
         self.trigger_ramp_box.setChecked(bool(self.model.trigger_ramp))
         self._refresh_binding_buttons()
@@ -1504,15 +1707,30 @@ class LauncherWindow(QMainWindow):
 
     def _settings(self) -> dict:
         return {
-            "scale": int(self.scale_box.currentData() or 2),
+            **{key: get() for key,get in self.options.items()},
+            "slot": self.slot, "pack": self.pack.text(),
+            "separate_hand": self.online.separate_hand.isChecked(),
+            "height": self.scale_box.currentData() if self.scale_box.currentData()>8 else 0,
+            "scale": self.scale_box.currentData() if self.scale_box.currentData()<=8 else 1,
+            "msaa": self.msaa_box.currentData(),
             "aspect": str(self.aspect_box.currentData() or "4:3"),
             "volume": int(self.volume_slider.value()),
             "fullscreen": bool(self.fullscreen_box.isChecked()),
             "interpolation": str(self.interpolation_box.currentData() or "off"),
         }
 
+    def _apply_deck_preset(self):
+        for box, value in ((self.aspect_box, "16:10"), (self.scale_box, 800),
+                           (self.filter_box, 4), (self.msaa_box, 1),
+                           (self.interpolation_box, "smooth60")):
+            box.setCurrentIndex(box.findData(value))
+        self.edge_box.setChecked(True)
+        self.fullscreen_box.setChecked(True)
+        self.footer_status.setText("Handheld  ·  1280 × 800  ·  Experimental")
+
     def _apply_fast_preset(self) -> None:
         self.scale_box.setCurrentIndex(0)
+        self.msaa_box.setCurrentIndex(0)
         self.interpolation_box.setCurrentIndex(0)
         self.fullscreen_box.setChecked(False)
         self.status.setText("Fast preset applied: 1x scale, interpolation off.")
@@ -1544,6 +1762,8 @@ class LauncherWindow(QMainWindow):
 
     @pyqtSlot(str)
     def _on_disc_changed(self, value: str) -> None:
+        self.disc_name.setText(Path(value).name or 'Choose your game image')
+        self.disc_name.setToolTip(value)
         self.image_ready = False
         self.prepared_manifest = None
         self.launch_button.setEnabled(False)
@@ -1607,6 +1827,7 @@ class LauncherWindow(QMainWindow):
             self.image_ready = True
             self.status.setText("Prepared — ready to launch.")
             self.game_status.setText("Ready to launch.")
+            self.online_footer()
             self.launch_button.setEnabled(self.process is None)
             self.game_scroll.verticalScrollBar().setValue(0)
             self.disc_edit.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1685,6 +1906,43 @@ class LauncherWindow(QMainWindow):
     # -- Launch ------------------------------------------------------------
 
     def _launch(self) -> None:
+        if self.online.sock:
+            self.tabs.setCurrentWidget(self.online.page)
+            return
+        self.launch_game()
+
+    def online_footer(self):
+        in_tab = self.tabs.currentWidget() is self.online.page
+        self.launch_button.setVisible(not in_tab)
+        self.slot_badge.setVisible(not in_tab)
+        self.launch_button.setText('Return to Room' if self.online.sock else '▶    Launch Game')
+        if in_tab and not self.process:
+            self.footer_status.setText('Online  •  Temporary save   /   Original textures')
+        elif not self.process:
+            self.footer_status.setText('Ready' if self.image_ready else 'Waiting for game image')
+
+    def restart_online(self, players):
+        # The old process is blocked at the disputed input boundary.
+        old = self.process
+        old.terminate()
+        try:
+            old.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            old.kill()
+            old.wait(timeout=2)
+        old.stdin.close()
+        if self.temporary:
+            shutil.rmtree(self.temporary, ignore_errors=True)
+        self.process, self.temporary = self.model.launch(
+            Path(self.disc_edit.text()).expanduser(), self._settings(), self.log, players, self.online.index)
+        return self.process
+
+    def launch_online(self,players,ping):
+        self.launch_game(players,ping)
+        if not self.online.match:
+            self.online.send('end')
+
+    def launch_game(self,players=0,ping=0):
         if not self.image_ready or self.process is not None:
             return
         image = Path(self.disc_edit.text()).expanduser()
@@ -1706,8 +1964,10 @@ class LauncherWindow(QMainWindow):
         self.footer_status.setText("Starting the game…")
         try:
             self.process, self.temporary = self.model.launch(
-                image, self._settings(), self.log
+                image, self._settings(), self.log, players, self.online.index
             )
+            if players:
+                self.online.begin(self.process,players,ping)
         except Exception as exc:  # noqa: BLE001 - shown to the player
             self.log.write(f"launch failed: {exc}")
             self.launch_button.setEnabled(True)
@@ -1721,11 +1981,20 @@ class LauncherWindow(QMainWindow):
                 f"{exc}\n\nFull log:\n{self.log.path}",
             )
             return
+        self._running(True)
         self.started_at = time.monotonic()
         self.game_status.setText("Game running…")
         self.footer_status.setText("Game running…")
         self.log.write(f"game process started (pid {self.process.pid})")
         self._poll_log()
+
+    def _running(self, running):
+        self.stop_button.setVisible(running)
+        for i in range(self.tabs.count()):
+            page = self.tabs.widget(i)
+            if page is not self.logs_tab:
+                page.setEnabled(not running)
+        self._refresh_slots()
 
     def _poll_process(self) -> None:
         if self.process is None:
@@ -1735,7 +2004,9 @@ class LauncherWindow(QMainWindow):
             return
         elapsed = time.monotonic() - self.started_at
         self.log.write(f"game exited with code {code} after {elapsed:.1f} s")
+        self.online.end(True)
         self.process = None
+        self._running(False)
         self.stop_button.setEnabled(False)
         self.launch_button.setEnabled(self.image_ready)
         if self.temporary is not None:
@@ -1795,6 +2066,7 @@ class LauncherWindow(QMainWindow):
     def _stop_game(self) -> None:
         if self.process is None:
             return
+        self.online.end(True)
         self.log.write("stopping the game")
         self.stopping = True
         self.process.terminate()
@@ -1947,6 +2219,7 @@ class LauncherWindow(QMainWindow):
         if self.temporary is not None:
             shutil.rmtree(self.temporary, ignore_errors=True)
             self.temporary = None
+        self.online.disconnect_room("")
         self.log.write("launcher closed")
         event.accept()
 
@@ -1955,9 +2228,20 @@ def main() -> int:
     QApplication.setApplicationName(APP_NAME)
     QApplication.setOrganizationName("ChippyOne")
     app = QApplication(sys.argv)
+    for folder in (app_dir() / "launcher/icons", app_dir() / "icons"):
+        icon = folder / "icon-512.png"
+        if icon.is_file():
+            app.setWindowIcon(QIcon(str(icon)))
+            break
     app.setStyle("Fusion")
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Segoe UI" if os.name == "nt" else app.font().family(), 10))
     window = LauncherWindow()
+    if sys.platform.startswith("linux") and "--no-pad" not in sys.argv:
+        if __package__:
+            from .pad_navigation import install
+        else:
+            from pad_navigation import install
+        install(window)
     window.show()
     return app.exec()
 

@@ -13,7 +13,7 @@
 // In a window, Escape or a pad's Select/Back opens the settings panel over the running game.
 //   --launcher-size WxH              the launcher window's size (default 1280x720)
 // Settings it turns into engine flags: texture_pack, dump_textures (docs/TEXTURE-PACKS.md),
-// rumble (--rumble), mods (--mod, docs/MODS.md), aspect, fullscreen, scale.
+// rumble (--rumble), aspect, fullscreen, scale.
 #include <atomic>
 #include <mutex>
 #include <algorithm>
@@ -106,10 +106,8 @@ void drop_flag(std::vector<std::string>& a, const char* f, bool takes_value) {
     }
 }
 
-// `rumble` (0-100, default 100) -> --rumble N; `volume` (0-100) -> --volume N; `mods = a,b` -> --mod <config dir>/mods/a ...
-// (first wins, docs/MODS.md). A flag the user passed wins over the setting.
-void add_input_and_mod_flags(std::vector<std::string>& args,
-                             const std::filesystem::path& config_dir) {
+void add_input_flags(std::vector<std::string>& args,
+                             const std::filesystem::path&) {
     if (!has_flag(args, "--rumble") && !g_settings.get("rumble").empty()) {
         args.push_back("--rumble");
         args.push_back(std::to_string(std::clamp(g_settings.get_int("rumble", 100), 0, 100)));
@@ -120,30 +118,6 @@ void add_input_and_mod_flags(std::vector<std::string>& args,
     }
     if (!has_flag(args, "--soft-clip") && g_settings.get("clip", "hard") == "soft")
         args.push_back("--soft-clip");
-    if (has_flag(args, "--mod"))
-        return;
-    const std::string mods = g_settings.get("mods");
-    std::size_t at = 0;
-    while (at < mods.size()) {
-        std::size_t comma = mods.find(',', at);
-        if (comma == std::string::npos)
-            comma = mods.size();
-        std::string name = mods.substr(at, comma - at);
-        at = comma + 1;
-        const auto b = name.find_first_not_of(" \t");
-        if (b == std::string::npos)
-            continue;
-        name = name.substr(b, name.find_last_not_of(" \t") - b + 1);
-        const auto dir = config_dir / "mods" / name;
-        std::error_code ec;
-        if (!std::filesystem::is_directory(dir, ec)) {
-            std::fprintf(stderr, "dreamcomp: mod %s: no folder %s\n", name.c_str(),
-                         dir.string().c_str());
-            continue;
-        }
-        args.push_back("--mod");
-        args.push_back(dir.string());
-    }
 }
 
 // Texture packs and dumps (docs/TEXTURE-PACKS.md). `texture_pack` names the pack directory;
@@ -282,7 +256,7 @@ public:
             const std::string key = kv.substr(0, eq);
             if (eq != std::string::npos &&
                 (key == "texture_pack" || key == "dump_textures" || key == "aspect" ||
-                 key == "fullscreen" || key == "scale" || key == "rumble" || key == "mods" || key == "volume" || key == "clip" ||
+                 key == "fullscreen" || key == "scale" || key == "rumble" || key == "volume" || key == "clip" ||
                  key == "fps" || key == "frame_timing" || key == "latency"))
                 g_settings.set(key, kv.substr(eq + 1));
         }
@@ -300,7 +274,7 @@ public:
             }
         }
         add_texture_flags(args, g_settings.file().parent_path());
-        add_input_and_mod_flags(args, g_settings.file().parent_path());
+        add_input_flags(args, g_settings.file().parent_path());
         // Expanded starts at 16:9 (the window opens at that shape) and then follows the window.
         g_aspect_now = expanded_aspect() ? expanded_target(0.0f) : 4.0f / 3.0f;
         const float aspect = target_aspect();
@@ -462,13 +436,10 @@ public:
                      "  --no-launcher          skip it (also DREAMCOMP_NO_LAUNCHER=1)\n"
                      "  --launcher-screenshot FILE.png  write the frontend's screens as PNGs, exit\n"
                      "  --launcher-screen NAME launcher, or settings/TAB (general, controls,\n"
-                     "                         graphics, sound, mods)\n"
+                     "                         graphics, sound)\n"
                      "  In a window, Escape or a pad's Select/Back opens the settings panel over\n"
                      "  the running game; DREAMCOMP_NO_OVERLAY=1 turns that off.\n"
                      "  --launcher-size WxH    launcher window size (default 1280x720)\n"
-                     "  Settings rumble=0..100, volume=0..100 and mods=a,b add --rumble,\n"
-                     "  --volume and --mod\n"
-                     "  <settings dir>/mods/<name> (first wins).\n"
                      "  Settings texture_pack=DIR|off and dump_textures=true add --texture-pack\n"
                      "  and --dump-textures (default pack: <settings dir>/textures if present).\n"
                      "  Started with no arguments, the launcher opens; Start Game plays in a\n"

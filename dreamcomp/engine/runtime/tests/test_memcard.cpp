@@ -161,3 +161,38 @@ TEST_CASE("a formatted card survives the round trip through a file") {
     CHECK(b.formatted());
     CHECK(b.image() == a.image());
 }
+
+TEST_CASE("Shuffle slots round-trip one file and reject corrupt data") {
+    const auto path = (temp_dir() / "Slot-1.sav").string();
+    MemoryCard card;
+    REQUIRE(card.open_shuffle_save(path));
+    CHECK(card.formatted());
+    CHECK(card.save());
+    CHECK_FALSE(std::filesystem::exists(path));
+
+    // Synthetic game header, one icon and an empty payload with known CRC.
+    std::string slot(2080, 0);
+    slot[0] = 0x33;
+    slot[2] = static_cast<char>(199);
+    slot.replace(4, 12, "SSHUFFLE.DAT");
+    slot[24] = 4;
+    slot.replace(32, 16, "SONIC   SHUFFLE ");
+    slot[96] = 1;
+    slot[102] = static_cast<char>(228);
+    slot[103] = static_cast<char>(91);
+    slot[104] = static_cast<char>(208);
+    slot[105] = 3;
+    std::ofstream(path, std::ios::binary) << slot;
+    REQUIRE(card.open_shuffle_save(path));
+    CHECK(le16(card.image(), kFat + 199 * 2) == 198);
+    CHECK(le16(card.image(), kFat + 196 * 2) == 0xfffa);
+    REQUIRE(card.save());
+    std::ifstream in(path, std::ios::binary);
+    const std::string after((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(after == slot);
+    in.close();
+    slot[900] ^= 1;
+    std::ofstream(path, std::ios::binary) << slot;
+    CHECK_FALSE(card.open_shuffle_save(path));
+    CHECK_FALSE(card.save());
+}

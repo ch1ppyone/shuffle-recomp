@@ -1,7 +1,10 @@
+#include <array>
 #include "dream/runtime/maple/maple.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -32,10 +35,11 @@ std::uint8_t trigger_byte(float v) noexcept {
 }
 
 CardStatus MemoryCard::load(const std::string& path) {
+    compact_ = false;
     path_.clear();  // adopted only once the file is known to be a card
     std::error_code ec;
     if (!std::filesystem::exists(path, ec))
-        return CardStatus::Missing;
+        return ec ? CardStatus::Unreadable : CardStatus::Missing;
     const auto size = std::filesystem::file_size(path, ec);
     if (ec)
         return CardStatus::Unreadable;
@@ -54,20 +58,131 @@ CardStatus MemoryCard::load(const std::string& path) {
     return CardStatus::Ok;
 }
 
+namespace {
+// A PC slot contains one directory record (including the original timestamp)
+// followed by the four data blocks in logical order. Never persist the FAT.
+using ShuffleSave = std::array<std::uint8_t, 32 + 2048>;
+
+unsigned little16(const std::uint8_t* p) {
+    return p[0] | (unsigned(p[1]) << 8);
+}
+
+bool shuffle_entry(const std::uint8_t* entry) {
+    return entry[0] == 0x33 && !std::memcmp(entry + 4, "SSHUFFLE.DAT", 12) &&
+           little16(entry + 24) == 4 && little16(entry + 26) == 0;
+}
+
+bool valid_shuffle_save(const ShuffleSave& save) {
+    const auto* data = save.data() + 32;
+    if (!shuffle_entry(save.data()) || std::memcmp(data, "SONIC   SHUFFLE ", 16) ||
+        little16(data + 64) != 1 || little16(data + 68) || little16(data + 72) != 976 ||
+        little16(data + 74)) return false;
+    std::uint16_t crc = 0;
+    for (unsigned i = 0; i < 128 + 512 + 976; ++i) {
+        if (i != 70 && i != 71) crc ^= data[i] << 8;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = static_cast<std::uint16_t>((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+    }
+    return crc == little16(data + 70);
+}
+
+bool extract_shuffle_save(const std::uint8_t* flash, ShuffleSave& save) {
+    for (unsigned pos = 241 * 512; pos < 254 * 512; pos += 32) {
+        const auto* entry = flash + pos;
+        if (!shuffle_entry(entry)) continue;
+        std::copy_n(entry, 32, save.data());
+        unsigned block = little16(entry + 2);
+        for (unsigned i = 0; i < 4; ++i) {
+            if (block >= 200) return false;
+            std::copy_n(flash + block * 512, 512, save.data() + 32 + i * 512);
+            block = little16(flash + 254 * 512 + block * 2);
+        }
+        return block == 0xfffa && valid_shuffle_save(save);
+    }
+    return false;
+}
+}  // namespace
+
+bool MemoryCard::open_shuffle_save(const std::string& path) {
+    path_.clear();
+    compact_ = true;
+    format();
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) {
+        ShuffleSave save;
+        if (std::filesystem::file_size(path, ec) != save.size() || ec) return false;
+        std::ifstream in(path, std::ios::binary);
+        if (!in.read(reinterpret_cast<char*>(save.data()), save.size()) ||
+            !valid_shuffle_save(save)) return false;
+        auto* entry = flash_.data() + 253 * 512;
+        std::copy_n(save.data(), 32, entry);
+        entry[2] = 199;
+        entry[3] = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            const unsigned block = 199 - i;
+            auto* next = flash_.data() + 254 * 512 + 2 * block;
+            next[0] = i == 3 ? 0xfa : static_cast<std::uint8_t>(block - 1);
+            next[1] = i == 3 ? 0xff : 0;
+            std::copy_n(save.data() + 32 + i * 512, 512, flash_.data() + block * 512);
+        }
+    } else if (ec || std::filesystem::is_symlink(path, ec)) return false;
+    path_ = path;
+    return !path.empty();
+}
+
 bool MemoryCard::save() const {
     if (path_.empty())
         return false;
-    std::ofstream out(path_, std::ios::binary);
+    ShuffleSave slot;
+    // A guest transaction spans many 128-byte writes. Acknowledge intermediate
+    // phases in RAM and only publish when the chain and checksum agree.
+    if (compact_ && !extract_shuffle_save(flash_.data(), slot)) return true;
+    const auto* bytes = compact_ ? slot.data() : flash_.data();
+    const auto size = compact_ ? slot.size() : kImageSize;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path target(path_);
+    if (fs::exists(target, ec)) {
+        // Preserve links to a shared card and refuse unrelated files substituted since load.
+        target = fs::canonical(target, ec);
+        if (ec || !fs::is_regular_file(target, ec) || fs::file_size(target, ec) != size)
+            return false;
+        std::fstream writable(target, std::ios::in | std::ios::out | std::ios::binary);
+        if (!writable)
+            return false;
+    } else if (ec || fs::is_symlink(target, ec)) {
+        return false;
+    }
+
+    // Only publish a complete image. Keep the temporary file on the same filesystem
+    // and never truncate a leftover file or the previous VMU on a failed write.
+    auto tmp = target;
+    tmp += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+#ifdef _WIN32
+    auto* out = _wfopen(tmp.c_str(), L"wbx");
+#else
+    auto* out = std::fopen(tmp.c_str(), "wbx");
+#endif
     if (!out)
         return false;
-    out.write(reinterpret_cast<const char*>(flash_.data()),
-              static_cast<std::streamsize>(kImageSize));
-    return static_cast<bool>(out);
+    const bool complete = std::fwrite(bytes, 1, size, out) == size;
+    if (std::fclose(out) == 0 && complete) {
+        fs::rename(tmp, target, ec);
+        if (!ec)
+            return true;
+    }
+    fs::remove(tmp, ec);
+    return false;
 }
 
 bool MemoryCard::save_as(const std::string& path) {
+    if (compact_) return false;
+    const auto previous = path_;
     path_ = path;
-    return save();
+    if (save())
+        return true;
+    path_ = previous;
+    return false;
 }
 
 // docs/vmu-creation-study.md has the provenance of every value here: each was read out of two real
@@ -215,12 +330,16 @@ Reply MemoryCard::handle(std::uint8_t command, const std::uint32_t* args, std::s
             // A block is written in four phases of an eighth of a kilobyte each.
             const std::size_t offset = block * kBlockSize + phase * (kBlockSize / 4);
             const std::size_t length = (nwords - 2) * 4;
-            if (offset + length > kImageSize)
+            if (block >= kBlocks || phase >= 4 || length > kBlockSize / 4)
                 return kFileError;
+            std::uint8_t previous[kBlockSize / 4];
+            std::memcpy(previous, flash_.data() + offset, length);
             std::memcpy(flash_.data() + offset, args + 2, length);
-            ++block_writes;
-            if (!save())
+            if (!save()) {
+                std::memcpy(flash_.data() + offset, previous, length);
                 return kFileError;
+            }
+            ++block_writes;
             return kDeviceReply;
         }
         case kGetLastError:

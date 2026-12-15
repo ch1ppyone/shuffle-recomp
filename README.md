@@ -1,296 +1,102 @@
 <div align="center">
-  <h1>Sonic Shuffle — Recompiled</h1>
-  <p><img src="docs/images/logo.png" alt="Sonic Shuffle Recompiled" width="520"></p>
-  <p><strong>Sonic Shuffle recompiled for macOS Apple Silicon, Windows x64 and Android arm64.</strong></p>
-  <p>
-    <a href="#supported-platforms"><img src="https://img.shields.io/badge/status-experimental-a61930?style=flat-square" alt="Status: experimental"></a>
-    <a href="#supported-platforms"><img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-252529?style=flat-square" alt="Platforms: macOS, Windows, Linux and Android"></a>
-    <a href="#legal"><img src="https://img.shields.io/badge/game_data-not_included-252529?style=flat-square" alt="Game data: not included"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0-252529?style=flat-square" alt="License: GPL-2.0"></a>
-  </p>
+
+<img src="docs/images/logo.png" width="325" alt="Sonic Shuffle Recompiled">
+
+# Sonic Shuffle Recompiled
+
+**The Dreamcast party game on desktop and Android. Play together on the couch or across the internet.**
+
+[![Release](https://img.shields.io/badge/release-v0.2.0-1267cf?style=flat-square&logo=github)](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v0.2.0)
+[![Online](https://img.shields.io/badge/Online_Versus-BETA-ffca34?style=flat-square)](launcher/ONLINE.md)
+[![HD](https://img.shields.io/badge/HD_textures-4%C3%97-007a82?style=flat-square)](#hd-textures)
+![Disc](https://img.shields.io/badge/MK--51060-USA_1.000-343943?style=flat-square)
+
+[Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md)
+
 </div>
 
-[Supported platforms](#supported-platforms) · [Screenshots](#screenshots) · [What you need](#what-you-need) · [macOS](#macos) · [Windows](#windows) · [Android](#android) · [How it works](#how-it-works) · [FAQ](#faq)
+> **Bring your own game.** You need a legally obtained USA copy of Sonic Shuffle (MK-51060, V1.000). The downloads contain no disc image. Sonic the Hedgehog and Sonic Shuffle © SEGA. Unofficial, non-commercial fan project by ch1ppyone.
 
-**Sonic Shuffle Recompiled** is a native port of **Sonic Shuffle** built with
-[dreamcomp](https://github.com/danielgomesvieira2000/dreamcomp). The original Dreamcast code is
-recompiled ahead of time and runs through a native SDL3/Vulkan runtime. This is not an emulator
-and it does not use Wine or Rosetta on macOS.
+## Downloads
 
-> **Bring your own game.** No disc image or extracted game data is included in the releases. Use
-> only an image you legally own. The desktop launchers accept CHD, GDI, CUE and CDI images; the
-> Android launcher accepts CHD, GDI and CUE.
+| Platform | Download v0.2.0 | Start here |
+| --- | --- | --- |
+| macOS · Apple Silicon | [DMG](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-macOS-arm64.dmg) | Drag the app into Applications. Ad-hoc signed, not notarized. |
+| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. |
+| Linux · x86-64 · **Experimental** | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
+| Android · ARM64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Android-arm64.apk) | Install the debug-signed APK on Android 8 or later with Vulkan support. |
+| Online server · **Beta** | [Python source and Docker files](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Server-v0.2.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
 
-## Supported platforms
+[SHA-256 checksums](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/SHA256SUMS.txt) · [Release notes](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v0.2.0) · [Report a problem](https://github.com/ch1ppyone/shuffle-recomp/issues)
 
-| Platform | Status | Launcher | Graphics | Input | Verification device |
-| --- | --- | --- | --- | --- | --- |
-| **macOS** Apple Silicon | ✅ Playable | PyQt6 desktop launcher | SDL3 · Vulkan · MoltenVK | Keyboard, gamepad | Apple M4 Max |
-| **Windows** x64 | ✅ Playable | PyQt6 standalone launcher | SDL3 · Vulkan | Keyboard, gamepad | ASUS ROG Ally |
-| **Android** arm64-v8a | ✅ Playable | Built-in Android launcher | SDL3 · Vulkan | Touch controls, gamepad | Samsung Galaxy S25 Ultra |
-| **Linux** | 🕓 Planned | — | — | — | — |
+## Quick start
 
-The macOS, Windows and Android ports use the same recompiled game code and the same game data
-layout. Saves and settings are stored locally on each device.
+1. Install the build for your device. Keep your image and track files together. The launcher accepts **CHD, GDI, CUE and CDI**. An image must match the supported game revision.
+2. On desktop open **Game → Browse → Prepare image**. On Android use **Select Disc** and include all tracks when selecting a multi-file dump.
+3. Choose a save slot and press **Launch Game**. Start with the original textures. You can install the optional HD pack later.
+4. For local multiplayer, connect your controllers and assign them under **Controls**. Versus supports up to four local players on desktop.
 
-## Screenshots
+## Online Versus (Beta)
 
-<table>
-  <thead>
-    <tr>
-      <th align="center">macOS / Windows</th>
-      <th align="center">Android</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center">
-        <a href="docs/images/launcher-desktop.png">
-          <img src="docs/images/launcher-desktop.png" alt="macOS and Windows launcher" width="520">
-        </a>
-        <br><strong>Launcher</strong>
-      </td>
-      <td align="center">
-        <a href="docs/images/launcher-android.png">
-          <img src="docs/images/launcher-android.png" alt="Android launcher" width="320">
-        </a>
-        <br><strong>Launcher</strong>
-      </td>
-    </tr>
-    <tr>
-      <td align="center">
-        <a href="docs/images/menu-desktop.png">
-          <img src="docs/images/menu-desktop.png" alt="macOS and Windows main menu" width="520">
-        </a>
-        <br><strong>Main menu</strong>
-      </td>
-      <td align="center">
-        <a href="docs/images/menu-android.png">
-          <img src="docs/images/menu-android.png" alt="Android main menu" width="320">
-        </a>
-        <br><strong>Main menu</strong>
-      </td>
-    </tr>
-    <tr>
-      <td align="center">
-        <a href="docs/images/game-desktop.png">
-          <img src="docs/images/game-desktop.png" alt="macOS and Windows gameplay" width="520">
-        </a>
-        <br><strong>In game</strong>
-      </td>
-      <td align="center">
-        <a href="docs/images/game-android.png">
-          <img src="docs/images/game-android.png" alt="Android gameplay" width="360">
-        </a>
-        <br><strong>In game</strong>
-      </td>
-    </tr>
-  </tbody>
-</table>
+**2–4 players · One device per player · Crossplay beta · Protocol 6**
 
-The macOS, Windows and Android screenshots come from the tested platform builds.
+Everyone needs the same build and game revision. One desktop player hosts. Android joins new matches. There is no permanent public server. Room codes work on the relay that created them.
 
-## What you need
-
-| File | What it is |
+| Where you play | How to connect |
 | --- | --- |
-| `Sonic Shuffle` disc image | Your legally obtained Dreamcast game image in CHD, GDI, CUE or CDI format |
+| Same Wi-Fi or Ethernet | On **Online**, enter a nickname, enable **Host on my local network** and create a room. Send the displayed LAN address and six-character code. |
+| Over the internet | Use a [temporary Cloudflare Tunnel](launcher/ONLINE.md#temporary-cloudflare-tunnel), [named tunnel](launcher/ONLINE.md#named-cloudflare-tunnel) or [VPS](launcher/ONLINE.md#vps-with-docker-and-caddy). Everyone enters the same `wss://` address. |
+| Dedicated server | Run the [Python relay](launcher/ONLINE.md#python-on-macos-linux-or-windows) or [Docker Compose](launcher/ONLINE.md#docker-compose). The source is in [launcher/relay.py](launcher/relay.py) and the desktop bundles include `OnlineServer`. |
 
-The release packages contain the native executable, launcher, runtime libraries and tools, but no
-disc image. The original image is read locally and is never uploaded or modified.
+Guests select **Join Room**. Once everyone is ready, the host starts the match. Your hand appears on your device without a VMU. Desktop players can move it to a separate window before sharing their game screen. Online play uses original textures.
 
-## macOS
+Desktop sessions support ping indicators, CPU takeover, reconnecting, verified autosaves and rematches. **Desyncs, pauses and disconnects are possible.** Android cannot resume a running match. A full cross-platform game has yet to be verified on physical devices.
 
-### Requirements
+**[Read the online guide →](launcher/ONLINE.md)** Setup, room invites, privacy, reconnecting, saved games, firewall settings and troubleshooting.
 
-- Apple Silicon Mac, such as an M1 or newer;
-- macOS 13 or newer;
-- a working Vulkan-capable system through the bundled MoltenVK runtime;
-- approximately 300 MB for the unpacked application, plus space for your image.
+## HD textures
 
-### Install and play
+The optional 4× pack contains **5,786 PNG textures** in two ZIP files totaling 2.58 GB. It works offline. Allow at least 6 GB of free space for installation.
 
-1. Open `Sonic Shuffle Recompiled.dmg`.
-2. Drag `Sonic Shuffle Recompiled.app` to Applications.
-3. Open the app. If macOS shows a Gatekeeper warning for the ad-hoc build, use
-   **right-click → Open** once.
-4. Select your CHD, GDI, CUE or CDI image and press **Prepare image**.
-5. Press **Launch Game**.
+- **From GitHub** — Open **Extras** on desktop or **Settings** on Android and choose the HD download. The launcher verifies both files before activating the pack.
+- **From disk** — Download [Part 1](https://github.com/ch1ppyone/shuffle-recomp/releases/download/hd-4x-v1/Shuffle-HD-4x-1.zip) and [Part 2](https://github.com/ch1ppyone/shuffle-recomp/releases/download/hd-4x-v1/Shuffle-HD-4x-2.zip). Keep both names unchanged. Choose **Import ZIPs** on desktop or **Import both HD ZIPs** on Android and select both together. Leave them compressed.
+- **Existing folder on desktop** — Select **Choose folder**, point it at the PNGs and enable **HD texture pack**. Disable the option to return to the original artwork.
 
-The launcher remembers the selected image. Once an image has been selected and prepared, it is
-restored automatically on the next launch; you do not need to select it again. Use **Browse** to
-replace it with another image.
+[Pack release](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/hd-4x-v1) · [File sizes and SHA-256 values](launcher/assets/hd.json)
 
-The macOS release includes SDL3, the Vulkan loader, MoltenVK, its ICD file and the native `cdirip`
-helper inside the app bundle. It does not require Homebrew, Wine or Rosetta.
+| Original | HD 4× |
+| --- | --- |
+| [![Original textures](docs/images/standard.png)](docs/images/standard.png) | [![HD textures](docs/images/hd.png)](docs/images/hd.png) |
 
-### Recommended settings
+Open either image at full size to compare the same frame and camera.
 
-- Resolution scale: **1x** or **2x**;
-- Frame interpolation: **Off** for the best performance;
-- use **Fast preset** for 1x resolution and interpolation disabled.
+## Gallery
 
-Logs are stored in `~/Library/Application Support/SonicShuffle/logs`.
+| Online lobby | Graphics and input |
+| --- | --- |
+| ![Online lobby](docs/images/online.png) | ![Extras](docs/images/extras.png) |
+| **Android launcher** | **Android touch controls** |
+| ![Launcher](docs/images/android-launch.png) | ![Android](docs/images/android-play.png) |
 
-## Windows
+## Controls and saves
 
-### Requirements
-
-- Windows x64;
-- a Vulkan-capable GPU and current graphics driver;
-- your legally obtained CHD, GDI, CUE or CDI image.
-
-### Install and play
-
-1. Download and extract `Sonic Shuffle Recompiled Windows x64.zip`.
-2. Start `SonicShuffleLauncher.exe`.
-3. Select your disc image and press **Prepare image**.
-4. Press **Launch Game**.
-
-The launcher remembers the selected image. After the first selection, the image is restored when
-the launcher starts again, so it does not need to be selected repeatedly. **Browse** can be used
-to choose a different image.
-
-The Windows release contains the standalone PyQt6 launcher, native game executable, SDL3, the
-Vulkan runtime dependencies, `cdirip` and their licenses. It does not contain a disc image or
-extracted game data.
-
-Logs are stored in `%LOCALAPPDATA%\SonicShuffle\logs`.
-
-The Windows port was tested on an **ASUS ROG Ally**. The release is x64 and requires a working
-Vulkan window surface; virtual machines without one are not supported.
-
-## Android
-
-The Android port is an arm64-v8a APK with a built-in launcher. The launcher has one job: select
-your game image once, then launch the game. A CHD, GDI or CUE image is copied into the app's
-private storage and is not bundled in the APK.
-
-### Requirements
-
-- Android 10 or newer;
-- arm64-v8a device;
-- enough free storage for the selected game image.
-
-### First launch
-
-1. Install the APK.
-2. Select your CHD, GDI or CUE image when prompted.
-3. Wait for the image to be copied into the app's private storage.
-4. Press **Launch Game**.
-
-The Android launcher remembers the copied image in its private `iso` directory. On later launches
-it finds the existing image automatically and does not ask you to select it again. Selecting a new
-image replaces the previous choice.
-
-The Android port is intended for arm64 devices and was prepared for use on a **Samsung Galaxy S25
-Ultra**. Touch controls and external gamepads are supported.
-
-### Saves and reinstall
-
-The VMU save lives in the app's private files directory:
-
-```text
-Android/data/dev.ch1ppy.sonicshuffle/files/saves/sonicshuffle.vmu
-```
-
-Installing an updated APK over the existing app, including `adb install -r`, keeps app data by
-design, so the save remains. Use **Android Settings → Apps → Sonic Shuffle → Storage → Clear
-storage**, or uninstall the app, to remove it. Clearing storage also removes the copied game
-image, so the launcher will ask for it once again.
-
-## Controls and settings
-
-The desktop launchers provide:
-
-- keyboard and gamepad rebinding;
-- controller deadzone and trigger-ramp settings;
-- resolution scale;
-- fullscreen/windowed mode;
-- volume;
-- aspect ratio;
-- frame interpolation;
-- live logs and launch diagnostics.
-
-Android provides touch controls and gamepad input through SDL3.
-
-## How it works
-
-1. **Your image** — the disc image remains on your device and is never uploaded.
-2. **Prepare** — the launcher validates CHD, GDI, CUE or CDI input. CDI images are converted once
-   with the bundled native `cdirip` helper and cached locally.
-3. **Recompile** — the original Dreamcast code is translated ahead of time into native C/C++.
-4. **Build** — the generated code is compiled with the SDL3/Vulkan runtime for each platform.
-5. **Play** — the result runs as a native macOS app, Windows executable or Android APK.
-
-## Building from source
-
-The desktop launcher uses Python 3 and PyQt6. Native game builds use CMake and Ninja.
-
-```sh
-python3 dreamcomp/tools/dc.py setup . --disc "/path/to/Sonic Shuffle.chd"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DDREAM_RENDERER=ON -DDREAMCOMP_FRONTEND=OFF
-cmake --build build --parallel
-python3 -m pip install -r launcher/requirements.txt
-python3 launcher/launcher.py
-```
-
-Platform packaging scripts are in `scripts/` and `android/scripts/`:
-
-```sh
-./scripts/package-macos-app.sh
-./scripts/package-launcher-macos.sh
-android/scripts/build_android.sh
-```
-
-The Android build requires Android SDK Platform 35, NDK `28.2.13676358`, CMake `3.31.6` and JDK
-17. The Android APK is arm64-v8a only.
+- Choose 4:3, expanded widescreen or ultrawide. Desktop video options include MSAA, edge smoothing, anisotropic filtering up to 16× and offline interpolation to 60 FPS. The simulation keeps its original timing.
+- Configure keyboard and gamepad bindings, button prompts, rumble, HD dialogue text, shadows and separate music, effect and voice levels. Android hides touch controls when a controller is connected.
+- Use **Saves** to choose a file and restore backups. Close the game before copying saves. Back up your files before uninstalling on Android. Online checkpoints are separate from regular saves.
 
 ## Troubleshooting
 
-| Problem | Fix |
+| Problem | What to check |
 | --- | --- |
-| The image is requested again | Keep the image in the location selected by the launcher, or select it once more with **Browse**. Android copies it into private storage automatically. |
-| Launch is disabled | Select a supported CHD, GDI, CUE or CDI image and press **Prepare image**. |
-| Vulkan is missing | Install or update the GPU driver. A VM must expose a Vulkan window surface. |
-| CDI preparation fails | Make sure the release includes the platform-native `cdirip` helper and that the CDI is a valid image. |
-| macOS says the app cannot be opened | Use **right-click → Open** once for the ad-hoc signed build. |
-| The game is slow | Use 1x scale and disable frame interpolation with **Fast preset**. |
-| The game closes immediately | Open the Logs tab and attach the latest log when reporting the issue. |
+| Image rejected | Confirm the USA revision, include every track and prepare the image again. |
+| Black window or slow rendering | Update your Vulkan driver. Try a lower resolution with MSAA and interpolation disabled. Include launcher logs when reporting a crash. |
+| Room unavailable | Check that everyone uses the same server and build. A local address only works on that host. [Connection checklist](launcher/ONLINE.md#verify-the-setup). |
+| HD verification failed | Check free space and download both official ZIPs again. The launcher verifies the files against the bundled manifest. |
 
-## FAQ
+## Building and credits
 
-**Does the release include the game image?** No. You must provide your own legally obtained image.
+[Build from source](docs/BUILD.md) · [Server sources](server) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Code license](LICENSE)
 
-**Do I need to choose the image every time?** No. The launcher saves the selected image. After it
-has been prepared once, it is restored automatically on the next launch.
+Built with [dreamcomp](https://github.com/danielgomesvieira2000/dreamcomp), [SDL3](https://github.com/libsdl-org/SDL), [MoltenVK](https://github.com/KhronosGroup/MoltenVK), [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) and [cdirip](https://github.com/jozip/cdirip).
 
-**Is this an emulator?** No. The game code is recompiled ahead of time and runs natively with SDL3
-and Vulkan.
-
-**Is Linux supported?** Not yet. A Linux port is planned for a later stage.
-
-**Does macOS use Wine or Rosetta?** No. The macOS release is a native Apple Silicon build.
-
-## Credits
-
-- [dreamcomp](https://github.com/danielgomesvieira2000/dreamcomp) — Dreamcast static recompilation framework.
-- [SDL3](https://github.com/libsdl-org/SDL) — windowing, input and audio platform layer.
-- [MoltenVK](https://github.com/KhronosGroup/MoltenVK) — Vulkan implementation on macOS.
-- [cdirip](https://github.com/jozip/cdirip) — CDI conversion helper by DeXT / Lawrence Williams.
-
-See `THIRD_PARTY_NOTICES.md` and the accompanying license files for full component terms.
-
-## Legal
-
-Sonic Shuffle and its original assets are property of their respective rights holders. This
-independent project is not affiliated with or endorsed by Sega, the original developers or any
-other rights holder.
-
-No disc images, extracted game data or other copyrighted game assets are included in this
-repository or in the clean platform releases. Use only files you are legally entitled to use.
-
-## License
-
-GPL-2.0. See [LICENSE](LICENSE) and the notices in `dreamcomp/`.
+**Sonic the Hedgehog and Sonic Shuffle © SEGA. Unofficial, non-commercial fan project by ch1ppyone.** This project is independent of SEGA and has no official endorsement. All other rights belong to their respective owners. The source code license does not grant rights to the game, characters, artwork, trademarks or music.

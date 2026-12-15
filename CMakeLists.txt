@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(shuffle_recomp VERSION 0.1.0 LANGUAGES C CXX)
+project(shuffle_recomp VERSION 0.2.0 LANGUAGES C CXX)
 
 # The project has its own desktop launcher. The framework's pre-game frontend and in-game
 # Escape overlay stay disabled, so Escape never opens a hidden framework menu.

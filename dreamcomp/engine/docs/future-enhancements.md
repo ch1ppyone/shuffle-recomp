@@ -38,7 +38,6 @@ accelerator is fully down or fully up, so the baseline title cannot honestly be 
 WP3.4's deliverable is an acceptance matrix of both maps at every time setting and every Crazy Box
 stage, which is fifty-odd rows of play-testing that only the owner can do. Every row is faster and
 more accurate with a pad. It also pays for the other two areas, because the overlay it needs is the
-same overlay the options panel and any mod-authoring tool need.
 
 ## 1. Input binding
 
@@ -74,7 +73,6 @@ UI.
 One wrinkle: `GameConfig` lives in the translator library, which ADR 1 asks to keep free of runtime
 dependencies so it could be relicensed. Player-facing settings do not belong in its data model. A
 separate runtime configuration loader should read the same file and own `[input]`, `[video]` and
-`[mods]`, leaving `GameConfig` to describe the binary. That decision deserves its own ADR, because
 it fixes the file layout every later option lands in.
 
 ### How the UI gets drawn
@@ -480,7 +478,6 @@ geometry to a standard mesh format, is about 2 days; the meshes are posed and pr
 useless for replacement, but they make every later investigation cheaper. And **per-model material
 override** is achievable on top of the texture work with no reverse engineering at all, since
 polygons can be identified by which texture they use; it covers a surprising share of what people
-actually want from a visual mod.
 
 ### Adding characters or locations: a research programme
 
@@ -509,7 +506,6 @@ retail game is a derivative of the publisher's art however much was repainted, a
 hard rule against committing game data covers it absolutely. The ignore entries should be added at
 the same time as the loader, not afterwards.
 
-The game's TOML gets a `[mods]` section listing pack search paths and load order, which is per-title,
 reviewable, and contains no game data. The repository ships loaders, dumpers and the manifest
 schema. It never ships assets.
 

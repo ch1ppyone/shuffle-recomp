@@ -2,6 +2,9 @@
 #include "dream/render/vk/texture_cache.h"
 
 #include "dream/render/png.h"
+#include "dream/render/shuffle_logo.h"
+#include "dream/render/shuffle_dialog.h"
+#include "dream/render/shuffle_prompts.h"
 
 #include <cstdlib>
 #include <algorithm>
@@ -154,6 +157,9 @@ std::size_t TextureCache::invalidate_range(std::uint32_t begin, std::uint32_t en
         written_ranges_.emplace_back(begin, end);
     std::vector<std::uint64_t> doomed;
     for (const auto& [key, e] : entries_) {
+        // Static font atlases have no guest pixels. The game rewrites the
+        // underlying bitmap slots every time a new line appears.
+        if (e.host_atlas) continue;
         const std::uint32_t lo = e.info.address;
         const std::uint32_t bytes = e.info.size_bytes();
         // An entry the decoder rejected has no pixels and no size; it is kept so the failure is
@@ -176,21 +182,34 @@ std::size_t TextureCache::invalidate_range(std::uint32_t begin, std::uint32_t en
     return doomed.size();
 }
 
-VkSampler TextureCache::sampler_for(std::uint32_t tsp, bool tiled) {
+VkSampler TextureCache::sampler_for(std::uint32_t tsp, bool tiled, bool mipmapped) {
     const std::uint32_t key =
-        tsp_sampler_key(tsp) | (tiled ? 0x40u : 0u) | (((tsp >> 8) & 0xFu) << 7);
+        tsp_sampler_key(tsp) | (tiled ? 0x40u : 0u) | (((tsp >> 8) & 0xFu) << 7) |
+        (mipmapped ? 0x800u : 0u);
     if (auto it = samplers_.find(key); it != samplers_.end())
         return it->second;
 
-    // Filter mode 0 is point sampling; anything else is bilinear (the hardware's trilinear modes
-    // need mipmaps, which are decoded but not yet uploaded as a chain).
+    // Filter mode 0 requests point sampling even when mip levels are available.
     const bool bilinear = tsp_filter_mode(tsp) != 0;
     VkSamplerCreateInfo sci{};
     sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     sci.magFilter = bilinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     sci.minFilter = sci.magFilter;
+    // Keep point sprites and UI atlases on their original sampling path.
+    if (bilinear && (tiled || mipmapped || tsp_filter_mode(tsp) >= 2) &&
+        ctx_->caps().sampler_anisotropy && !std::getenv("DREAM_NO_ANISO")) {
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(ctx_->physical_device(), &props);
+        const char* setting = std::getenv("SS_AF");
+        const int level = setting ? std::atoi(setting) : 16;
+        const int requested = level == 1 || level == 2 || level == 4 || level == 8 ? level : 16;
+        sci.maxAnisotropy = std::min(float(requested), props.limits.maxSamplerAnisotropy);
+        sci.anisotropyEnable = sci.maxAnisotropy > 1.f;
+        static const bool logged = (std::printf("texture filtering: AF %.1fx\n", sci.maxAnisotropy), true);
+        (void)logged;
+    }
     // Trilinear filter modes blend between levels; the others take the nearest (dreamcomp).
-    sci.mipmapMode = tsp_filter_mode(tsp) >= 2 ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+    sci.mipmapMode = (sci.anisotropyEnable || tsp_filter_mode(tsp) >= 2) ? VK_SAMPLER_MIPMAP_MODE_LINEAR
                                                : VK_SAMPLER_MIPMAP_MODE_NEAREST;
     // MipMapD, as Flycast's D_Adjust_LoD_Bias table.
     static constexpr float kLodBias[16] = {0.f, -4.f, -2.f, -1.f, 0.f, 0.f, 0.f, 0.f,
@@ -373,8 +392,11 @@ VkDescriptorSet TextureCache::get(VkCommandBuffer cmd, std::uint32_t tcw, std::u
     // Pack and dump: the identity is a content hash, worked out only when either is on.
     std::uint64_t hash = 0;
     bool hashed = false;
-    const png::Image* replacement = nullptr;
-    if (replacer_.active() && !rendered_into(e.info)) {
+    const png::Image* replacement = tcw == shuffle::logo::replacement ? shuffle::logo::image() :
+                                    tcw == shuffle::prompts::atlas_key ? shuffle::prompts::atlas() :
+                                    tcw == shuffle::dialog ? shuffle::dialog_atlas() : nullptr;
+    e.host_atlas = replacement != nullptr;
+    if (!replacement && replacer_.active() && !rendered_into(e.info)) {
         const auto t0 = std::chrono::steady_clock::now();
         hashed = texture_hash(e.info, vram_, vram_size_, palette_, hash);
         replacer_.hash_ms +=
@@ -383,6 +405,10 @@ VkDescriptorSet TextureCache::get(VkCommandBuffer cmd, std::uint32_t tcw, std::u
         replacer_.hashed += hashed ? 1u : 0u;
         if (hashed && replacer_.replacing()) {
             replacement = replacer_.find(e.info, hash);
+            // Preserve the v1 dump hash and prefer an exact replacement.
+            std::uint64_t compact = 0;
+            if (!replacement && small_vq_hash(e.info, vram_, vram_size_, compact) && compact != hash)
+                replacement = replacer_.find(e.info, compact);
             const std::uint32_t limit = ctx_->caps().max_texture_size;
             if (replacement && limit &&
                 (replacement->width > limit || replacement->height > limit)) {
@@ -447,10 +473,44 @@ VkDescriptorSet TextureCache::get(VkCommandBuffer cmd, std::uint32_t tcw, std::u
             }
         }
     }
+    // Supersampled replacements need intermediate levels down to native resolution.
+    // Only continue below native size for surfaces with original mip chains.
+    if (replacement && !std::getenv("DREAM_NO_MIPMAPS")) {
+        auto w = replacement->width, h = replacement->height;
+        const bool surface = e.info.mipmapped && !e.host_atlas;
+        const auto minW = surface ? 8u : e.info.width;
+        const auto minH = surface ? 8u : e.info.height;
+        while (w / 2 >= minW && h / 2 >= minH && w >= 2 && h >= 2 &&
+               !(w % 2 || h % 2)) {
+            const auto& src = mips.empty() ? replacement->pixels : mips.back();
+            std::vector<std::uint32_t> dst((w / 2) * (h / 2));
+            for (unsigned y = 0; y < h; y += 2) {
+                for (unsigned x = 0; x < w; x += 2) {
+                    const auto i = y * w + x;
+                    unsigned r = 0, g = 0, b = 0, a = 0;
+                    for (auto c : {src[i], src[i + 1], src[i + w], src[i + w + 1]}) {
+                        const unsigned alpha = c >> 24;
+                        a += alpha;
+                        r += (c & 255) * alpha;
+                        g += ((c >> 8) & 255) * alpha;
+                        b += ((c >> 16) & 255) * alpha;
+                    }
+                    if (a)
+                        dst[(y / 2) * (w / 2) + x / 2] =
+                            ((r + a / 2) / a) | (((g + a / 2) / a) << 8) |
+                            (((b + a / 2) / a) << 16) | (((a + 2) / 4) << 24);
+                }
+            }
+            mips.push_back(std::move(dst));
+            w /= 2;
+            h /= 2;
+        }
+    }
     const auto t_upload = std::chrono::steady_clock::now();
     const bool uploaded =
         replacement
-            ? upload(cmd, e, replacement->pixels, replacement->width, replacement->height)
+            ? upload(cmd, e, replacement->pixels, replacement->width, replacement->height,
+                     mips.empty() ? nullptr : &mips)
             : upload(cmd, e, pixels, e.info.width, e.info.height, mips.empty() ? nullptr : &mips);
     upload_ns += static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                 std::chrono::steady_clock::now() - t_upload)
@@ -462,7 +522,7 @@ VkDescriptorSet TextureCache::get(VkCommandBuffer cmd, std::uint32_t tcw, std::u
         entries_.emplace(key, std::move(e));
         return VK_NULL_HANDLE;
     }
-    e.sampler = sampler_for(tsp, tiled);
+    e.sampler = sampler_for(tsp, tiled, e.info.mipmapped);
 
     VkDescriptorSetAllocateInfo dsai{};
     dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;

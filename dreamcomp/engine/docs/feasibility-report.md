@@ -29,7 +29,6 @@ The Recompendium catalog currently tracks **92 static recompilation projects acr
 |---|---|---|
 | **Translator** | Disassemble → lift each instruction to C/C++ with an explicit guest CPU context struct | N64Recomp, XenonRecomp, psxrecomp, the Initial D `translator/` |
 | **Runtime** | Guest memory, MMIO, interrupts, HLE of OS/BIOS/library calls, GPU/APU back-end | RT64 (N64), ReXGlue (360), snesrecomp, ps3recomp |
-| **Game project** | Per-title config: function list, HLE overrides, hooks for widescreen/60fps/mods | Zelda64Recomp, UnleashedRecomp, skate3recomp |
 
 The **only SH-4 entry** is the Initial D Arcade Stage 3 project (GDS-0033, NAOMI 2), classified "Experimental" with a public early demo. Its README describes exactly the architecture a Dreamcast recomp would use: general SH-4 instruction decoding and C++ generation in `translator/`, a native runtime with "Flycast-derived hardware knowledge", a Vulkan renderer for submitted PVR work, native ARM7/AICA audio, and no SH-4 interpreter or JIT fallback. There is no equivalent public Dreamcast console project yet; the field is open.
 
@@ -90,7 +89,6 @@ Games upload a sound driver (usually Sega's "Manatee" driver from the Katana SDK
 
 1. **Interpret the ARM7** (as every emulator does; it runs at ~22.6 MHz and is a rounding error on a modern host) plus emulate the 64 AICA channels and DSP. This is what the Initial D project appears to do ("native ARM7/AICA audio"). Reuses Flycast/Deecy code or a clean-room ARM7TDMI core.
 2. **Statically recompile the ARM7 driver blob too.** Possible per title since the blob is fixed, but low value.
-3. **HLE the Manatee driver** by recognising its mailbox protocol. Attractive later for modding (music replacement at the track level), risky first.
 
 Recommendation: option 1 for correctness, with option 3 as an optional per-game layer.
 
@@ -205,7 +203,6 @@ Memory map with fast RAM path, store queues, TMU/SPG/interrupt delivery, Maple (
 Pick a Katana-SDK, non-WinCE, single-binary title with modest code size (a fighter or shmup is ideal). Build the SDK signature database from it. Iterate discovery to zero untranslated calls. Exit criterion: playable start to finish, VMU saves working.
 
 **Phase 3 — Generalise and enhance**
-Config-driven per-game projects (TOML like N64Recomp), launcher with disc hash check, internal resolution/widescreen/uncapped-fps hooks, mod API. Decide licensing model (GPL runtime on Flycast cores vs. clean-room permissive) before this phase, not after.
 
 **Explicitly deferred:** WinCE titles, modem/BBA networking, light-gun/fishing-rod/microphone peripherals beyond stubs, bit-exact `FTRV` precision.
 

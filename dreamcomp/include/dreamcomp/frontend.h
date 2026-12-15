@@ -42,7 +42,7 @@ struct LaunchContext {
     std::filesystem::path config;          // the game's TOML ([game] title/product, [disc] sha1)
     std::filesystem::path exe_dir;         // frontend/ assets live here
     std::filesystem::path screenshot;      // non-empty: render, write PNG(s), no interaction
-    std::string tab;                       // screen: launcher | settings/<general|controls|graphics|sound|mods>
+    std::string tab;                       // screen: launcher | settings/<general|controls|graphics|sound>
     std::string version;                   // shown bottom-left: "dreamcomp 0.1.0 · Soulcalibur 0.1.0"
     int width = 1280, height = 720;        // window (and screenshot) size
 };

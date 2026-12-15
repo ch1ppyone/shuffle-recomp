@@ -22,6 +22,7 @@ struct Track {
     std::uint32_t sectors = 0;  // genuine sectors (gaps excluded)
     std::uint32_t sector_size = 2352;
     bool data = false;
+    bool mode2 = false;
     std::uint32_t end_lba() const noexcept { return lba + sectors; }
 };
 
@@ -62,7 +63,7 @@ protected:
 bool read_root_file(Disc& disc, std::string name, std::vector<std::uint8_t>& out,
                     std::string* resolved_name = nullptr);
 
-// Opens by extension: .gdi, .cue (Redump GD-ROM layout) or .chd. Returns nullptr and sets `error` on failure.
+// Opens by extension: .cdi, .gdi, .cue (Redump GD-ROM layout) or .chd. Returns nullptr and sets `error` on failure.
 std::unique_ptr<Disc> open_disc(const std::filesystem::path& path, std::string& error);
 
 }  // namespace dream::gdrom

@@ -80,6 +80,8 @@ entries = [0x0C500024]
 file = "../extracted/disc/fs/SUBPROG/START.BIN"
 dest = 0x8C500000
 overlay = true
+# RECORD and START share an entry stub. Its jump destination is at +0x28.
+overlay_keys = [0, 0x28]
 entries = [0x0C500020]
 
 [[relocations]]
@@ -108,6 +110,8 @@ file = "../extracted/disc/fs/SUBPROG/MAPSTART.BIN"
 dest = 0x8C600000
 overlay = true
 
+# Identify the loaded minigame by its entry pointer. For identical entry stubs,
+# also check a distinct immutable pointer in the stub’s literal pool.
 # Minigames loaded by the retail title flow into the 0x8C500000 slot. Each file's first word is
 # the entry the loader calls; discovery follows calls from there. These three are the first batch:
 # GENERAL 17 (MG030), SPECIAL 4 (SMG32), CLEAR 1 (CMG11).
@@ -115,294 +119,343 @@ overlay = true
 file = "../extracted/disc/fs/SUBPROG/MG030.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C50005C, 0x0C502242, 0x0C500D58]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG32.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5005A2]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/CMG11.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000F4]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG001.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500076]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG002.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000F0]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG003.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C50005C, 0x0C502252]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG004.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C501712]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG005.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000B6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG006.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000A8]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG007.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500400]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG009.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C500068, 0x0C5003FA]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG010.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5001F4]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG011.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500168]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG012.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500174]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG013.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C501CC6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG019.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5017C2]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG023.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xb0]
 entries = [0x0C500072]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG024.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500B9E]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG029.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500056]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG032.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5001C8]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG033.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xb0]
 entries = [0x0C500072, 0x0C500296]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG034.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5001DC]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG035.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5006E6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG039.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C50005C, 0x0C500D46]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG040.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500098]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG042.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C50005C]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG043.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000D6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG044.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C500068]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG045.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C530D12, 0x0C505D62, 0x0C505DE0]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG046.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5009E2]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG049.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C502066]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG051.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C500068, 0x0C5003FA, 0x0C500418]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG052.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xa8]
 entries = [0x0C50005C, 0x0C5027E6, 0x0C500D58]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG060.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0xb0]
 entries = [0x0C500072, 0x0C5019F6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG101.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000C8]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG102.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500150]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG103.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500098]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG21.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000CA]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG22.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000BA]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG31.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5001A6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG51.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5002E0]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG52.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5000CA]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG71.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0x10c]
 entries = [0x0C5000D0]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG72.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C5001B4]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG81.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500168]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/CMG21.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C50005E]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/CMG31.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0, 0x10c]
 entries = [0x0C5000D0]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/CMG51.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C500090]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/CMG71.BIN"
 dest = 0x8C500000
 overlay = true
+overlay_keys = [0]
 entries = [0x0C50124C]
 
 [functions]

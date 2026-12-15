@@ -156,6 +156,7 @@ public:
     // path that is not a card used to be truncated to 131,072 bytes the moment the title saved: a
     // mistyped argument destroyed whatever it named. Anything that is not exactly kImageSize bytes
     // is refused, and no path is remembered, so nothing can be written back over it.
+    bool open_shuffle_save(const std::string& path);
     CardStatus load(const std::string& path);
     // Writes the image back; called automatically after each block write when a path is set.
     // False when there is no path, which is what a refused load leaves behind.
@@ -179,6 +180,7 @@ public:
 private:
     std::vector<std::uint8_t> flash_ = std::vector<std::uint8_t>(kImageSize, 0);
     std::string path_;
+    bool compact_ = false;
 };
 
 class Bus final : public mem::MmioHandler {
@@ -192,6 +194,9 @@ public:
     // Each controller port carries up to five expansion slots, addressed by one bit each, where
     // memory cards and rumble packs live. Slot 0 is where a memory card normally sits.
     static constexpr unsigned kExpansionSlots = 5;
+    std::unique_ptr<Device> detach_expansion(unsigned port, unsigned slot) {
+        return std::move(expansion_.at(port).at(slot));
+    }
     void attach_expansion(unsigned port, unsigned slot, std::unique_ptr<Device> device);
     // The device a frame's recipient byte names: bit 5 is the main device, bits 0 to 4 the slots.
     Device* device_for(unsigned port, std::uint8_t recipient) const noexcept;

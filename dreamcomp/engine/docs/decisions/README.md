@@ -41,7 +41,6 @@ Flycast and lacks Flycast's fifteen years of per-game edge cases.
 **Options.**
 
 1. GPL-2.0 runtime, port Flycast's PVR/AICA/GD-ROM cores directly. Fastest to first playable title.
-   Any distributed game executable is GPL; mod and launcher ecosystems must be GPL-compatible.
 2. MIT runtime, port Deecy's cores and fill gaps from documentation and KallistiOS. Permissive, but
    Deecy is experimental and the gap-filling is real work.
 3. Full clean-room. Slowest by a wide margin, no clear benefit over option 2 now that an MIT

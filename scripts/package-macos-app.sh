@@ -10,9 +10,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Sonic Shuffle Recompiled"
 BUNDLE_ID="com.chippyone.sonicshuffle"
-VERSION="1.1"
+VERSION="0.2.0"
 OUT="${1:-$ROOT/dist-macos}"
-GAME="$ROOT/build-macos/game/sonic-shuffle-recomp"
+GAME="${GAME:-$ROOT/build-macos/game/sonic-shuffle-recomp}"
 CDIRIP="${CDIRIP:-$ROOT/.deps/cdirip/cdirip}"
 ICON="$ROOT/launcher/icons/SonicShuffleLauncher.icns"
 VENV="${VENV:-$ROOT/.venv-macos}"
@@ -28,7 +28,7 @@ done
 if [[ ! -x "$VENV/bin/python" ]]; then
     uv venv --python "$PYTHON" "$VENV"
 fi
-uv pip install --python "$VENV/bin/python" --upgrade \
+"$VENV/bin/python" -c "import PyInstaller, PyQt6.QtWebSockets" || uv pip install --python "$VENV/bin/python" \
     "PyQt6>=6.7,<6.8" "pyinstaller>=6.10,<7"
 
 rm -rf "$OUT"
@@ -54,7 +54,9 @@ if [[ ! -d "$APP" ]]; then
     echo "PyInstaller did not create $APP" >&2
     exit 1
 fi
-mkdir -p "$GAME_DIR" "$TOOLS"
+mkdir -p "$GAME_DIR" "$TOOLS" "$RES/launcher/assets" "$RES/docs/images"
+cp "$ROOT"/launcher/assets/*.{png,svg,json,qss} "$RES/launcher/assets/"
+cp "$ROOT/docs/images/logo.png" "$RES/docs/images/logo.png"
 
 cp -f "$GAME" "$GAME_DIR/sonic-shuffle-recomp"
 cp -f "$ROOT/game/sonicshuffle.toml" "$GAME_DIR/sonicshuffle.toml"
@@ -125,9 +127,7 @@ for file in LICENSE THIRD_PARTY_NOTICES.md; do
         cp -f "$ROOT/$file" "$RES/licenses/$file"
     fi
 done
-if [[ -f "$ROOT/third_party/cdirip/COPYING" ]]; then
-    cp -f "$ROOT/third_party/cdirip/COPYING" "$RES/licenses/cdirip-COPYING"
-fi
+cp -f "$ROOT/third_party/cdirip/LICENSE" "$RES/licenses/cdirip-COPYING"
 
 chmod -R u+w "$APP"
 xattr -cr "$APP" 2>/dev/null || true
@@ -150,9 +150,11 @@ DMG="$OUT/$APP_NAME.dmg"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
+"$VENV/bin/python" "$ROOT/scripts/bundle-server.py" "$STAGE"
+cp -R "$ROOT/third_party/cdirip" "$STAGE/cdirip-source"
 ln -s /Applications "$STAGE/Applications"
 cat > "$STAGE/README.txt" <<'EOF'
-Sonic Shuffle Recompiled 1.1 — macOS arm64
+Sonic Shuffle Recompiled 0.2.0 — macOS arm64
 
 1. Drag "Sonic Shuffle Recompiled.app" to Applications.
 2. Start the app.

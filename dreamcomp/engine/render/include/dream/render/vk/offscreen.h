@@ -34,7 +34,8 @@ public:
 
     // Colour and depth attachments at `width` by `height`, a render pass that leaves the colour
     // image ready to copy, and the command buffer and fence used to submit one frame.
-    bool create(Context& ctx, std::uint32_t width, std::uint32_t height);
+    bool create(Context& ctx, std::uint32_t width, std::uint32_t height,
+                VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
     void destroy();
 
     // The render pass the renderer's pipelines are built against. Valid after create().
@@ -64,7 +65,7 @@ public:
 private:
     Context* ctx_ = nullptr;
     VkExtent2D extent_{};
-    AttachmentImage colour_, depth_;
+    AttachmentImage colour_, depth_, multisample_;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
     VkCommandPool pool_ = VK_NULL_HANDLE;

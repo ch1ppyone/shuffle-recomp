@@ -32,20 +32,6 @@ fi
 export DREAM_TRANSLATE_TOOL="$HOST_TRANSLATE"
 export SDL3_ANDROID_ROOT="$REPO/.dreamcomp/android-deps/sdl3"
 
-# --- assets ----------------------------------------------------------------------------------
-# The same files the desktop TOML names: boot binary and SUBPROG overlays.
-# The disc image is never bundled.
-ASSETS="$ANDROID_ROOT/app/src/main/assets/data"
-rm -rf "$ASSETS"
-mkdir -p "$ASSETS/game/extracted/fs" "$ASSETS/extracted/disc/fs/SUBPROG"
-cp "$REPO/game/sonicshuffle.toml" "$ASSETS/game/"
-cp "$REPO/game/extracted/fs/1ST_READ.BIN" "$ASSETS/game/extracted/fs/"
-cp "$REPO"/extracted/disc/fs/SUBPROG/*.BIN "$ASSETS/extracted/disc/fs/SUBPROG/"
-printf 'Prepared by android/scripts/build_android.sh from the desktop tree.\n' > "$ASSETS/README.txt"
-find "$ASSETS" -type f -print \
-  | sed "s#^$ASSETS/##" \
-  | sort > "$ANDROID_ROOT/app/src/main/assets/data-manifest.txt"
-
 printf 'sdk.dir=%s\n' "$ANDROID_SDK" > "$ANDROID_ROOT/local.properties"
 
 # Android Gradle Plugin can reuse a native CMake cache created by an earlier renderer-off build.

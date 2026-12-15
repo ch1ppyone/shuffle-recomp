@@ -309,3 +309,21 @@ TEST_CASE("texture pack: dump, then load the dump back as a pack") {
     CHECK_FALSE(missing.open_pack(dir.path / "no-such-dir", &error));
     CHECK_FALSE(error.empty());
 }
+
+TEST_CASE("SmallVQ lookup ignores only unreferenced padding in a shared codebook") {
+    const auto info = info_for(make_tcw(0, 2, true, true), make_tsp(3, 3));
+    std::vector<std::uint8_t> vram(2048 + 1024, 0);
+    vram[2048] = 127;
+    const auto padded = hash_of(info, vram);
+    vram[1024] = 99;
+    CHECK(hash_of(info, vram) != padded);
+    std::uint64_t key = 0;
+    REQUIRE(small_vq_hash(info, vram.data(), vram.size(), key));
+    CHECK(key == padded);
+    vram[1023] = 1;
+    REQUIRE(small_vq_hash(info, vram.data(), vram.size(), key));
+    CHECK(key != padded);
+    vram[2048] = 128;
+    CHECK_FALSE(small_vq_hash(info, vram.data(), vram.size(), key));
+    CHECK_FALSE(small_vq_hash(info, vram.data(), 16, key));
+}

@@ -142,6 +142,7 @@ dest = 0x8C00FA00
 entries = [0x8C00FA00]
 no_fold = true
 overlay = true
+overlay_keys = [0, 0x10]
 [[relocations]]
 source = 0x8C010D20
 size = 0x10
@@ -152,6 +153,8 @@ overlay = true
     REQUIRE(c.relocations.size() == 2);
     CHECK(c.relocations[0].no_fold);
     CHECK(c.relocations[0].overlay);
+    REQUIRE(c.relocations[0].overlay_keys.size() == 2);
+    CHECK(c.relocations[0].overlay_keys[1] == 16);
     CHECK_FALSE(c.relocations[1].no_fold);
     CHECK(c.relocations[1].overlay);
 }

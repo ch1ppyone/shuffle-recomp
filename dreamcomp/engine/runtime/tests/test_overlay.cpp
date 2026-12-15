@@ -48,3 +48,22 @@ TEST_CASE("overlay: one address dispatches to the translation whose code is in R
     CHECK(hits_b == 1);
     CHECK(sys.untranslated.total() == 1);
 }
+
+TEST_CASE("overlay: identical entry code uses the currently loaded image's literal pool") {
+    System sys;
+    sys.install();
+    auto& m = sys.memory;
+    constexpr std::uint32_t pc = 0x8c0f1200u;
+    const sh4::FunctionEntry a{pc, &fa, sig_a, 2};
+    const sh4::FunctionEntry b{pc, &fb, sig_a, 2};
+    sh4::register_functions(&a, 1, [](Memory& ram) { return ram.read32(pc + 64) == 1; });
+    sh4::register_functions(&b, 1, [](Memory& ram) { return ram.read32(pc + 64) == 2; });
+    m.write16(pc, sig_a[0]);
+    m.write16(pc + 2, sig_a[1]);
+    m.write32(pc + 64, 1);
+    CHECK(sh4::find_function(pc, &m) == &fa);
+    m.write32(pc + 64, 2);
+    CHECK(sh4::find_function(pc & 0x1fffffffu, &m) == &fb);
+    m.write32(pc + 64, 0);
+    CHECK(sh4::find_function(pc, &m) == nullptr);
+}

@@ -8,7 +8,7 @@
 //     SDLActivity's thread is small and the recompiled guest reserves space for deep C++ frames;
 //   * send stderr to a file, since a native stderr does not reach logcat and a crash would leave
 //     no diagnostics;
-//   * consume --android-base so relative paths a player or mod uses stay inside app storage.
+//   * consume --android-base so relative paths a player uses stay inside app storage.
 #include <android/log.h>
 #include <jni.h>
 #include <pthread.h>

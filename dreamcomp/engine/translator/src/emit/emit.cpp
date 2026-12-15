@@ -1201,13 +1201,17 @@ private:
             case Op::FNEG:
                 return frn + " = u2f(f2u(" + frn + ") ^ 0x80000000u);";
             case Op::FADD:
-                return pr ? set_drn(drn + " + " + drm) : frn + " += " + frm + ";";
+                return pr ? set_drn("guest_fadd(" + drn + ", " + drm + ")")
+                          : frn + " = guest_fadd(" + frn + ", " + frm + ");";
             case Op::FSUB:
-                return pr ? set_drn(drn + " - " + drm) : frn + " -= " + frm + ";";
+                return pr ? set_drn("guest_fsub(" + drn + ", " + drm + ")")
+                          : frn + " = guest_fsub(" + frn + ", " + frm + ");";
             case Op::FMUL:
-                return pr ? set_drn(drn + " * " + drm) : frn + " *= " + frm + ";";
+                return pr ? set_drn("guest_fmul(" + drn + ", " + drm + ")")
+                          : frn + " = guest_fmul(" + frn + ", " + frm + ");";
             case Op::FDIV:
-                return pr ? set_drn(drn + " / " + drm) : frn + " /= " + frm + ";";
+                return pr ? set_drn("guest_fdiv(" + drn + ", " + drm + ")")
+                          : frn + " = guest_fdiv(" + frn + ", " + frm + ");";
             case Op::FCMP_EQ:
                 return "c.t = " + (pr ? drn + " == " + drm : frn + " == " + frm) + ";";
             case Op::FCMP_GT:
@@ -1220,9 +1224,9 @@ private:
             case Op::FTRC:
                 return "c.fpul = ftrc(" + (pr ? drn : frn) + ");";
             case Op::FSQRT:
-                return pr ? set_drn("std::sqrt(" + drn + ")") : frn + " = std::sqrt(" + frn + ");";
+                return pr ? set_drn("guest_fsqrt(" + drn + ")") : frn + " = guest_fsqrt(" + frn + ");";
             case Op::FSRRA:
-                return frn + " = 1.0f / std::sqrt(" + frn + ");";
+                return frn + " = 1.0f / guest_fsqrt(" + frn + ");";
             case Op::FCNVSD:
                 return set_drn("static_cast<double>(u2f(c.fpul))");
             case Op::FCNVDS:
@@ -1903,7 +1907,16 @@ EmitResult emit_unit(const Image& image, const std::vector<FunctionSpec>& functi
         src << ", " << hexu(f.end) << ", &" << f.name << "__resume},\n";
     }
     src << "};\nstruct Registrar {\n    Registrar() { register_functions(kTable, sizeof kTable / "
-           "sizeof kTable[0]); }\n} registrar;\n"
+           "sizeof kTable[0]";
+    if (!options.overlay_keys.empty()) {
+        src << ", [](Memory& ram) { return true";
+        for (auto offset : options.overlay_keys) {
+            const auto addr = image.base + offset;
+            src << " && ram.read32(" << hexu(addr) << ") == " << hexu(image.read32(addr));
+        }
+        src << "; }";
+    }
+    src << "); }\n} registrar;\n"
         << "}  // namespace\n}  // namespace dream::gen\n";
     hdr << "}  // namespace dream::gen\n";
     result.source = src.str();

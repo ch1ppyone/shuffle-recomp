@@ -102,27 +102,27 @@ struct Machine {
                 break;
             case Op::FADD:
                 if (pr)
-                    set_dr(c, dn, get_dr(c, dn) + get_dr(c, dm));
+                    set_dr(c, dn, guest_fadd(get_dr(c, dn), get_dr(c, dm)));
                 else
-                    frn += frm;
+                    frn = guest_fadd(frn, frm);
                 break;
             case Op::FSUB:
                 if (pr)
-                    set_dr(c, dn, get_dr(c, dn) - get_dr(c, dm));
+                    set_dr(c, dn, guest_fsub(get_dr(c, dn), get_dr(c, dm)));
                 else
-                    frn -= frm;
+                    frn = guest_fsub(frn, frm);
                 break;
             case Op::FMUL:
                 if (pr)
-                    set_dr(c, dn, get_dr(c, dn) * get_dr(c, dm));
+                    set_dr(c, dn, guest_fmul(get_dr(c, dn), get_dr(c, dm)));
                 else
-                    frn *= frm;
+                    frn = guest_fmul(frn, frm);
                 break;
             case Op::FDIV:
                 if (pr)
-                    set_dr(c, dn, get_dr(c, dn) / get_dr(c, dm));
+                    set_dr(c, dn, guest_fdiv(get_dr(c, dn), get_dr(c, dm)));
                 else
-                    frn /= frm;
+                    frn = guest_fdiv(frn, frm);
                 break;
             case Op::FCMP_EQ:
                 c.t = pr ? (get_dr(c, dn) == get_dr(c, dm)) : (frn == frm);
@@ -144,12 +144,12 @@ struct Machine {
                 break;
             case Op::FSQRT:
                 if (pr)
-                    set_dr(c, dn, std::sqrt(get_dr(c, dn)));
+                    set_dr(c, dn, guest_fsqrt(get_dr(c, dn)));
                 else
-                    frn = std::sqrt(frn);
+                    frn = guest_fsqrt(frn);
                 break;
             case Op::FSRRA:
-                frn = 1.0f / std::sqrt(frn);
+                frn = 1.0f / guest_fsqrt(frn);
                 break;
             case Op::FCNVSD:
                 set_dr(c, dn, static_cast<double>(u2f(c.fpul)));

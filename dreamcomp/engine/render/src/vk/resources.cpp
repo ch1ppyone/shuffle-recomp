@@ -93,6 +93,12 @@ AttachmentImage::~AttachmentImage() {
 
 bool AttachmentImage::create(const Context& ctx, VkFormat format, VkExtent2D extent,
                              VkImageUsageFlags usage, VkImageAspectFlags aspect) {
+    return create(ctx, format, extent, usage, aspect, VK_SAMPLE_COUNT_1_BIT);
+}
+
+bool AttachmentImage::create(const Context& ctx, VkFormat format, VkExtent2D extent,
+                             VkImageUsageFlags usage, VkImageAspectFlags aspect,
+                             VkSampleCountFlagBits samples) {
     destroy();
     device_ = ctx.device();
 
@@ -103,7 +109,7 @@ bool AttachmentImage::create(const Context& ctx, VkFormat format, VkExtent2D ext
     ici.extent = {extent.width, extent.height, 1};
     ici.mipLevels = 1;
     ici.arrayLayers = 1;
-    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.samples = samples;
     ici.tiling = VK_IMAGE_TILING_OPTIMAL;
     ici.usage = usage;
     ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;

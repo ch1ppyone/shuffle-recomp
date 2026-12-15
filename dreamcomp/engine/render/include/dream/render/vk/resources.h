@@ -73,6 +73,8 @@ public:
 
     bool create(const Context& ctx, VkFormat format, VkExtent2D extent, VkImageUsageFlags usage,
                 VkImageAspectFlags aspect);
+    bool create(const Context& ctx, VkFormat format, VkExtent2D extent, VkImageUsageFlags usage,
+                VkImageAspectFlags aspect, VkSampleCountFlagBits samples);
     void destroy();
 
     VkImage image() const noexcept { return image_; }
