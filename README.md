@@ -61,6 +61,8 @@ Desktop sessions support ping indicators, CPU takeover, reconnecting, verified a
 
 ## HD textures
 
+> **HD Texture Pack Disclosure:** The optional HD texture pack was created using AI-assisted upscaling and image processing of the original game textures. It is an experimental visual enhancement, not a replacement of the original artistic work. All rights to the underlying artwork remain with their respective rights holders. The original textures remain available.
+
 The optional 4× pack contains **5,786 PNG textures** in two ZIP files totaling 2.58 GB. It works offline. Allow at least 6 GB of free space for installation.
 
 - **From GitHub** — Open **Extras** on desktop or **Settings** on Android and choose the HD download. The launcher verifies both files before activating the pack.
