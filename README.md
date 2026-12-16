@@ -17,6 +17,8 @@
 
 > **Bring your own game.** You need a legally obtained USA copy of Sonic Shuffle (MK-51060, V1.000). The downloads contain no disc image. Sonic the Hedgehog and Sonic Shuffle © SEGA. Unofficial, non-commercial fan project by ch1ppyone.
 
+> **AI-assisted development:** This project was developed with extensive assistance from AI coding tools, including OpenAI Codex.
+
 ## Downloads
 
 | Platform | Download v0.2.0 | Start here |
