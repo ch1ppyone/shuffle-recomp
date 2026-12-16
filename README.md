@@ -10,6 +10,7 @@
 [![Online](https://img.shields.io/badge/Online_Versus-BETA-ffca34?style=flat-square)](launcher/ONLINE.md)
 [![HD](https://img.shields.io/badge/HD_textures-4%C3%97-007a82?style=flat-square)](#hd-textures)
 ![Disc](https://img.shields.io/badge/MK--51060-USA_1.000-343943?style=flat-square)
+![AI-assisted](https://img.shields.io/badge/AI--assisted-7950f2?style=flat-square)
 
 [Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md)
 
