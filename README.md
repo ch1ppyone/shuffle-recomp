@@ -10,9 +10,9 @@
 [![Online](https://img.shields.io/badge/Online_Versus-BETA-ffca34?style=flat-square)](launcher/ONLINE.md)
 [![HD](https://img.shields.io/badge/HD_textures-4%C3%97-007a82?style=flat-square)](#hd-textures)
 ![Disc](https://img.shields.io/badge/MK--51060-USA_1.000-343943?style=flat-square)
-![AI-assisted](https://img.shields.io/badge/AI--assisted-7950f2?style=flat-square)
+[![AI-assisted](https://img.shields.io/badge/AI--assisted-7950f2?style=flat-square)](#ai-usage--contribution-policy)
 
-[Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md)
+[Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md) · [AI policy](#ai-usage--contribution-policy)
 
 </div>
 
@@ -95,6 +95,21 @@ Open either image at full size to compare the same frame and camera.
 | Black window or slow rendering | Update your Vulkan driver. Try a lower resolution with MSAA and interpolation disabled. Include launcher logs when reporting a crash. |
 | Room unavailable | Check that everyone uses the same server and build. A local address only works on that host. [Connection checklist](launcher/ONLINE.md#verify-the-setup). |
 | HD verification failed | Check free space and download both official ZIPs again. The launcher verifies the files against the bundled manifest. |
+
+## AI Usage & Contribution Policy
+
+This project openly embraces AI-assisted development, including reverse engineering, code generation, debugging, optimization, documentation, and tooling.
+
+Both human-written and AI-assisted contributions are welcome, provided they:
+
+- Are properly tested and reviewed.
+- Respect third-party licenses and attribution requirements.
+- Do not redistribute proprietary game code or assets without authorization.
+- Are maintainable and do not introduce unnecessary complexity.
+
+Contributors are responsible for the quality and correctness of their submissions, regardless of the tools used.
+
+**We judge contributions by their quality, functionality, and reliability — not by whether they were written by hand or with AI assistance.**
 
 ## Building and credits
 
