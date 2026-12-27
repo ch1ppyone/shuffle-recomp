@@ -466,9 +466,12 @@ overlay = true
 overlay_keys = [0]
 entries = [0x0C600324, 0x0C6001EE, 0x0C6001D0, 0x0C601444, 0x0C601A00, 0x0C601B58, 0x0C601BD0, 0x0C601E44]
 
+# These three modules save P1 return addresses in task contexts. Using the main
+# executable's P0 alias changes RAM during the minigame and results transitions.
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/RANKDEMO.BIN"
 dest = 0x8C600000
+link_address = 0x8C600000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C6000A2, 0x0C600020, 0x0C60002E, 0x0C60074E, 0x0C60084A]
@@ -476,6 +479,7 @@ entries = [0x0C6000A2, 0x0C600020, 0x0C60002E, 0x0C60074E, 0x0C60084A]
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EXDEMO.BIN"
 dest = 0x8C500000
+link_address = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C5001E8, 0x0C500020, 0x0C500040, 0x0C50090E, 0x0C500930]
@@ -483,6 +487,7 @@ entries = [0x0C5001E8, 0x0C500020, 0x0C500040, 0x0C50090E, 0x0C500930]
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/RECORD.BIN"
 dest = 0x8C500000
+link_address = 0x8C500000
 overlay = true
 overlay_keys = [0, 0x28]
 entries = [0x0C500020, 0x0C5002C8, 0x0C500118, 0x0C500344, 0x0C500A44]
@@ -686,7 +691,9 @@ extra = [0x0C10233C, 0x0C0BDC46, 0x0C0BEB02, 0x0C0DECC4, 0x0C0DECB2, 0x0C0AE264,
         0x0C0D0B38, 0x0C090F2A, 0x0C0A0D84, 0x0C0BCC54, 0x0C0C761C, 0x0C0C76DC, 0x0C0D0514,
         0x0C0D081C, 0x0C0D0884, 0x0C0D4AD0, 0x0C0D84BC, 0x0C0D8928, 0x0C0D9612,
         # Indirect targets observed during three- and four-player board sessions.
-        0x0C08FF0C, 0x0C090F7A, 0x0C0C2CEE, 0x0C0C2D08, 0x0C0C5AFC, 0x0C0CFD40, 0x0C0D7514]
+        0x0C08FF0C, 0x0C090F7A, 0x0C0C2CEE, 0x0C0C2D08, 0x0C0C5AFC, 0x0C0CFD40, 0x0C0D7514,
+        # Indirect calls reached during two-player VS setup.
+        0x0C0A7BC8, 0x0C0A7DFE]
 
 # Discovery now reaches these former pointer/sweep entries through enclosing functions.
 # Keep them as valid resume targets without splitting those functions.

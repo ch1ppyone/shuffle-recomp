@@ -18,7 +18,8 @@ struct Relocation {
     std::filesystem::path file;
     std::uint32_t source = 0;  // link-space address of the first byte copied
     std::uint32_t size = 0;
-    std::uint32_t dest = 0;              // address the copy executes at
+    std::uint32_t dest = 0;          // load address, also identifies the overlay slot
+    std::uint32_t link_address = 0;  // execution alias used by the guest module
     std::vector<std::uint32_t> entries;  // discovery seeds inside the copy (`entry` or `entries`)
     // PCs a saved guest context resumes at inside a translated function, where no branch or call
     // makes them an ordinary block start (`resume`). Traced from a run, never guessed.

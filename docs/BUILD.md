@@ -22,6 +22,19 @@ The default profile is USA MK-51060 V1.000. For Europe or Japan, select a profil
 
 These instructions build the base port, launcher and standalone relay. The optional 3.0 runtime and its content packs use separate inputs and build tools. A base checkout alone cannot reproduce a full modded release.
 
+## Check native SH-4 coverage
+
+The default port build keeps the SH-4 interpreter available for unknown addresses. Its end-of-run report counts every untranslated target, including resumes. A clean run has `untranslated call targets: 0` and no `interpreted:` line.
+
+For a stricter check, use a separate build directory after disc setup. A missing target stops this build at the first untranslated instruction transfer.
+
+```sh
+cmake -S . -B native-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_DEV_INTERPRETER=OFF
+cmake --build native-build --target sonicshuffle_boot
+```
+
+The USA profile translates all 87 disc subprograms. A successful run only covers the paths taken with that disc, inputs and set of mods.
+
 ## Regional clients
 
 Use one fresh checkout per region. In the European copy run `python3 scripts/prepare-region.py Europe` before the first CMake command. In the Japanese copy run `python3 scripts/prepare-region.py Japan`. The selection changes the local game profile. Keep the default USA profile in the main packaging checkout. The supported revisions are [listed in the README](../README.md#supported-discs).

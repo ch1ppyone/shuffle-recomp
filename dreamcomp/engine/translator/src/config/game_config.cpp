@@ -145,6 +145,14 @@ bool finish(const toml::table& t, const std::filesystem::path& dir, GameConfig& 
             }
             if (!get_u32(rv["dest"], "relocations.dest", r.dest, error, true))
                 return false;
+            r.link_address = (r.dest & 0x1FFFFFFFu) | (c.link_address & 0xE0000000u);
+            if (!get_u32(rv["link_address"], "relocations.link_address", r.link_address, error,
+                         false))
+                return false;
+            if ((r.dest & 0x1FFFFFFFu) != (r.link_address & 0x1FFFFFFFu)) {
+                error = "relocations.dest and relocations.link_address must alias the same RAM";
+                return false;
+            }
             std::uint32_t en = 0;
             if (rv["entry"]) {
                 if (!get_u32(rv["entry"], "relocations.entry", en, error, true))

@@ -17,7 +17,7 @@ def select(root, region):
         return
     if (root / "game/extracted").exists() or tomllib.loads(old.decode())["game"]["region"] != "USA":
         raise SystemExit("Use a fresh source copy for each region before setup.")
-    if hashlib.sha256(old.replace(b"\r\n", b"\n")).hexdigest() != "8f21bd0a48a481a1136af4f6149a4517664f9c45b13d245fc43875cb1a3f89a1":
+    if hashlib.sha256(old.replace(b"\r\n", b"\n")).hexdigest() != "695b601d75a638a92c86109dab8f3a1c10eb50524a004440423381a92597c517":
         raise SystemExit("Refusing to overwrite an edited game profile.")
     path.write_bytes(profile)
 

@@ -365,8 +365,8 @@ int cmd_symbols(int argc, char** argv) {
 }
 
 // Maps an address given in the config (load-address spelling) into the image's link space.
-std::uint32_t to_link_space(const dream::translator::GameConfig& cfg, std::uint32_t a) {
-    return (a & 0x1FFFFFFFu) - (cfg.load_address & 0x1FFFFFFFu) + cfg.link_address;
+std::uint32_t to_link_space(std::uint32_t base, std::uint32_t a) {
+    return (a & 0x1FFFFFFFu) | (base & 0xE0000000u);
 }
 
 void write_functions_json(const std::string& path,
@@ -425,7 +425,7 @@ int translate_view(const dream::translator::GameConfig& cfg, const dream::transl
         std::vector<dream::translator::DiscoveredFunction> kept;
         for (const auto& f : r.functions) {
             bool ex = false;
-            for (std::uint32_t x : cfg.exclude) ex |= to_link_space(cfg, x) == f.entry;
+            for (std::uint32_t x : cfg.exclude) ex |= to_link_space(img.base, x) == f.entry;
             if (!ex)
                 kept.push_back(f);
         }
@@ -440,7 +440,7 @@ int translate_view(const dream::translator::GameConfig& cfg, const dream::transl
     // because a hook that silently never fires is the worst outcome.
     if (!opt.overlay && stem.find("_reloc_") == std::string::npos) {
         for (const auto& [addr, spec] : cfg.hooks) {
-            const std::uint32_t at = to_link_space(cfg, addr);
+            const std::uint32_t at = to_link_space(img.base, addr);
             std::string name = spec;
             bool entry = true, exit = true;
             if (const auto pos = spec.find('@'); pos != std::string::npos) {
@@ -555,9 +555,9 @@ int cmd_game(int argc, char** argv) {
     }
     std::filesystem::create_directories(out_dir);
     for (std::uint32_t a : cfg.resume)
-        opt.resume_points.push_back(to_link_space(cfg, a));
-    std::vector<std::uint32_t> seeds{to_link_space(cfg, cfg.entry)};
-    for (std::uint32_t a : cfg.extra_functions) seeds.push_back(to_link_space(cfg, a));
+        opt.resume_points.push_back(to_link_space(img.base, a));
+    std::vector<std::uint32_t> seeds{to_link_space(img.base, cfg.entry)};
+    for (std::uint32_t a : cfg.extra_functions) seeds.push_back(to_link_space(img.base, a));
     int rc = translate_view(cfg, img, seeds, cfg.id, out_dir, opt, cfg.symbols ? &syms : nullptr);
     // Relocated copies: the same bytes viewed at the address they execute from. A destination
     // that appears more than once (overlays) numbers its later units _2, _3, ...; the game's
@@ -565,7 +565,7 @@ int cmd_game(int argc, char** argv) {
     std::map<std::uint32_t, int> dest_count;
     for (const auto& rel : cfg.relocations) {
         dream::translator::Image view;
-        view.base = (rel.dest & 0x1FFFFFFFu) | (cfg.link_address & 0xE0000000u);
+        view.base = rel.link_address;
         if (!rel.file.empty()) {
             // An overlay read from its own disc file. No image slice: the bytes never appear in
             // the boot image at all.
@@ -593,7 +593,7 @@ int cmd_game(int argc, char** argv) {
             std::snprintf(stem, sizeof stem, "%s_reloc_%08x_%d", cfg.id.c_str(), rel.dest, nth);
         std::vector<std::uint32_t> seeds_r;
         for (std::uint32_t e : rel.entries)
-            seeds_r.push_back((e & 0x1FFFFFFFu) | (cfg.link_address & 0xE0000000u));
+            seeds_r.push_back(to_link_space(view.base, e));
         if (seeds_r.empty())
             seeds_r.push_back(view.base);
         dream::translator::EmitOptions view_opt = opt;
@@ -609,7 +609,7 @@ int cmd_game(int argc, char** argv) {
         view_opt.overlay_keys = rel.overlay_keys;
         view_opt.resume_points.clear();
         for (std::uint32_t a : rel.resume)
-            view_opt.resume_points.push_back(to_link_space(cfg, a));
+            view_opt.resume_points.push_back(to_link_space(view.base, a));
         rc |= translate_view(cfg, view, seeds_r, stem, out_dir, view_opt,
                              cfg.symbols ? &syms : nullptr);
     }

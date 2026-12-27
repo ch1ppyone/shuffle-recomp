@@ -24,7 +24,8 @@ entry = 0x8C010000                   # first instruction, in load-address spelli
 [[relocations]]                      # zero or more regions the program copies and runs elsewhere
 source = 0x0C010100                  # link-space address of the first copied byte
 size = 0x3F00
-dest = 0x8C004000                    # where the copy executes
+dest = 0x8C004000                    # load address and slot identifier
+link_address = 0x8C004000            # optional execution alias, defaults to the main image segment
 entry = 0x8C004000                   # optional seed inside the copy (or `entries = [...]`)
 no_fold = false                      # true: the copy is a template the program patches; read every literal at run time
 overlay = false                      # true: other code occupies `dest` at other times (see Overlays)
@@ -65,6 +66,11 @@ dream-translate game --config games/crazytaxi/crazytaxi.toml --out-dir build/ct
    this way with nothing left unlowered.
 
 ## Overlays
+
+A relocation can use a different SH-4 address segment from the main executable.
+Its optional `link_address` must refer to the same physical RAM as `dest`.
+This keeps guest return addresses and resume labels in the module's own segment.
+Slot numbering and output filenames still use `dest`.
 
 A RAM address can hold different code over a program's life. Crazy Taxi's interrupt entry at
 VBR+0x600 (0x8C00FA00) first receives a small pair of stubs from the startup code that hand the
