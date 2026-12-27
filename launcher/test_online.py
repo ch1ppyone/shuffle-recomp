@@ -191,14 +191,11 @@ class OnlineTest(unittest.TestCase):
             time.sleep(.001)
 
     def setUp(self):
-        self.temp = TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.enterContext(TemporaryDirectory()))
         self.windows = []
-        self.paths = patch.object(launcher,'data_dir',return_value=self.root)
-        self.paths.start()
-        self.prefs = patch.object(online,'QSettings',side_effect=lambda *a: QSettings(
-            str(self.root/'test.ini'),QSettings.Format.IniFormat))
-        self.prefs.start()
+        self.enterContext(patch.object(launcher, 'data_dir', return_value=self.root))
+        self.enterContext(patch.object(online, 'QSettings', side_effect=lambda *a: QSettings(
+            str(self.root / 'test.ini'), QSettings.Format.IniFormat)))
         self.relay = Relay(port=0)
         if not os.getenv('ONLINE_GAME'):
             self.enterContext(patch.object(online,'game_version',return_value='USA-5.0'))
@@ -215,9 +212,6 @@ class OnlineTest(unittest.TestCase):
             w.close()
         self.relay.stop()
         self.app.processEvents()
-        self.prefs.stop()
-        self.paths.stop()
-        self.temp.cleanup()
 
     def player(self,nick):
         w = launcher.LauncherWindow()
