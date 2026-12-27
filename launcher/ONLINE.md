@@ -148,14 +148,25 @@ This section is for operators with the server source files. Guests only need the
 
 ### Temporary internet session on macOS
 
-Use this option if your workspace includes both server command files and `launcher/temporary_server.py`. Install the [launcher dependencies](#source-setup) and make sure `cloudflared` is on your PATH.
+For a temporary session, use the [standalone server package](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-Server-3.0.zip) or a source checkout. Open Terminal in the extracted `OnlineServer` directory or the repository root. Install the dependencies in `server/requirements.txt` and make sure `cloudflared` is on your PATH.
 
-1. Open `Start Online Server.command` in Finder. Wait for `Shuffle relay ready`. The new address may take a few minutes to resolve.
-2. Open or reopen the local online lobby. The launcher reads the temporary address from `launcher/assets/temporary-server.txt`. Create a room and use **Copy Invite**.
-3. Keep the Mac awake and the terminal window open. The same server can host multiple rooms during the session.
-4. After everyone finishes, open `Stop Online Server.command` or press **Control-C** in the server terminal. This ends all rooms on that server.
+Start the relay in one terminal.
 
-Each restart creates a new tunnel address. Reopen the lobby, create a new room and send a fresh invite. Keep the generated address file out of release builds and version control.
+```sh
+python3 launcher/relay.py --bind 127.0.0.1 --port 27888
+```
+
+In a second terminal, start a temporary tunnel to that relay.
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:27888
+```
+
+1. Copy the generated `https://…trycloudflare.com` address, change `https://` to `wss://` and enter it under **Custom server or LAN**. The address can take a few minutes to resolve.
+2. Create a room. Send the address and room code privately to the other players. Everyone uses the same server address.
+3. Keep both terminals open and the Mac awake. After the last match, press **Control-C** in the tunnel terminal and then in the relay terminal. Stopping the relay ends all its rooms.
+
+Each tunnel restart gives you a new address. Share it before the next session.
 
 ### Standalone relay
 

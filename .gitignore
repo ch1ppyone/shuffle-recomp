@@ -39,6 +39,7 @@ android/local.properties
 *.pyc
 __pycache__/
 .DS_Store
+*.command
 .deps/
 dist-macos/
 .venv-macos/
