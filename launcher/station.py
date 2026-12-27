@@ -45,9 +45,9 @@ class StationSlots(Slots):
 # Only these release builds share a simulation. Recheck mixed rooms before
 # adding new binaries. Other builds keep their exact executable identity.
 ONLINE_NATIVE = frozenset({
-    '356cd7b4618d5dd52d8067e5ff8c8d02d81218dbad98e2ca2489ca4460e95568',  # mac
-    '36a471a51a3ca90d75dd8081c0cf8a09cd1ef10fdd747388c2218c81e312776f',  # windows
-    '0663651b10aca3bd1db7600cce3ea87389ee5b1d781b79ddee68510b979405b1',  # linux
+    '82fe4db19f9a6106beb9ef9eff35fcd615731c88e40f585c001298d779e44dd7',  # mac
+    '7be2f82a8b9984632a7098f443e1ad145ae4e870e95eeaa5ed7f0a58ad716914',  # windows
+    '4634d6f231a835ba6952282fdbaa320bb4b0436cd193b9b4001f721844d981c4',  # linux
 })
 ONLINE_3_0 = frozenset({
     'eefdd68766a838d0ccbe112e3edf9d9a5f7f2b49f7e7291bfe1500396913c52f',  # Windows x64, clean NativeVS build

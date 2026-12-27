@@ -169,6 +169,15 @@ DcMemory::Target DcMemory::resolve(std::uint32_t a, unsigned size, bool write) {
         t.mmio_addr = phys;
         return t;
     }
+    // With no G2 adapter attached, the modem ID bytes and the three possible
+    // GAPS bridge signatures read as zero. A mapped device takes precedence.
+    if (!write) {
+        const bool modem_id = size == 1 && (phys == 0x00600000u || phys == 0x00600004u);
+        const bool gaps_id = size == 4 && (phys == 0x01000400u || phys == 0x01000800u ||
+                                           phys == 0x01001400u);
+        if (modem_id || gaps_id)
+            return {};
+    }
     if (on_unmapped)
         on_unmapped(a, size, write);
     faults_.record(a, size, write);

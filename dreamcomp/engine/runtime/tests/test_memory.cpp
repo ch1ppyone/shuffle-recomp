@@ -143,6 +143,35 @@ TEST_CASE("memory: MMIO dispatch hands physical addresses and sizes to the devic
     CHECK(m.faults().total() == 0);
 }
 
+TEST_CASE("memory: a vacant G2 port has no modem ID or GAPS signature") {
+    DcMemory m;
+    unsigned missed = 0;
+    m.on_unmapped = [&](std::uint32_t, unsigned, bool) { ++missed; };
+    CHECK(m.read8(0xA0600000u) == 0);
+    CHECK(m.read8(0xA0600004u) == 0);
+    CHECK(m.read32(0xA1000400u) == 0);
+    CHECK(m.read32(0xA1000800u) == 0);
+    CHECK(m.read32(0xA1001400u) == 0);
+    CHECK(m.read32(0x01001400u) == 0);
+    CHECK(missed == 0);
+    CHECK(m.faults().total() == 0);
+
+    m.write8(0xA0600000u, 1);
+    m.write32(0xA1001400u, 1);
+    m.read32(0xA0600000u);
+    m.read8(0xA1001400u);
+    m.read8(0xA0600008u);
+    m.read32(0xA1001404u);
+    CHECK(missed == 6);
+    CHECK(m.faults().total() == 6);
+
+    Recorder adapter;
+    m.map_mmio(0x01001400u, 0x01001404u, &adapter);
+    CHECK(m.read32(0xA1001400u) == 0xA5001400u);
+    CHECK(adapter.log.size() == 1);
+    CHECK(missed == 6);
+}
+
 TEST_CASE("memory: unhandled accesses are logged, read as zero and never abort") {
     DcMemory m;
     CHECK(m.read32(0xA0400000u) == 0u);  // area 0 hole

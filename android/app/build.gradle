@@ -35,7 +35,7 @@ android {
         applicationId 'dev.ch1ppy.sonicshuffle'
         minSdk 26
         targetSdk 35
-        versionCode 30004
+        versionCode 30005
         versionName '3.0'
 
         ndk {

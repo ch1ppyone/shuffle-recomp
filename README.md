@@ -24,14 +24,14 @@
 
 ## Downloads
 
-Choose a platform below. Back up your saves and finish any current match before updating. For Android, install the new APK over the previous version to keep your data.
+Choose a platform below. Back up your saves and finish any current match before updating. Android users upgrading from an earlier build should read [Android saves](#android-saves) first.
 
 | Platform | Download 3.0 | Start here |
 | --- | --- | --- |
 | macOS · Apple silicon | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-macOS-arm64.zip) | Extract and open **Sonic Shuffle Recompiled.app**. The app is ad-hoc signed and has not been notarized. |
 | Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. |
 | Linux · x86-64 | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
-| Android · arm64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64.apk) | Android 8 or later with Vulkan. Signed with the same development certificate as 0.2.0. |
+| Android · arm64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64.apk) | Android 8 or later with Vulkan. The main APK uses the new release certificate. |
 | Online server | [Python and Docker](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-Server-3.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
 
 [Optional mods](#version-30) · [English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) · [Инструкция на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf) · [SHA-256](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/SHA256SUMS.txt) · [Release notes](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v3.0.0) · [Report a problem](https://github.com/ch1ppyone/shuffle-recomp/issues)
@@ -177,10 +177,13 @@ Android keeps three save files in the app’s private files directory. For examp
 Android/data/dev.ch1ppy.sonicshuffle/files/saves/Slot-1.sav
 ```
 
-Installing an updated APK over the existing app, including `adb install -r`, keeps app data by
-design, so the save remains. Use **Android Settings → Apps → Sonic Shuffle → Storage → Clear
-storage**, or uninstall the app, to remove it. Clearing storage also removes the copied game
-image, so the launcher will ask for it once again.
+**Keep the installed app and its data until you have verified your backup.** Clearing storage or uninstalling removes the copied image and saves.
+
+- **New installation or an existing release-signed installation** — install the main APK.
+- **Android 9 or later, upgrading from the previous development certificate** — install the [one-time transition APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64-transition.apk) over the existing app. Open the launcher, check your saves, then install the main APK over it. If Android rejects either update, stop and keep the installed copy.
+- **Android 8 or 8.1, upgrading from the previous development certificate** — these versions cannot switch signing keys in place. The transition APK still uses the previous certificate on these devices. Back up and verify the whole saves folder before migrating to a clean installation.
+
+The SHA-256 fingerprint of the 3.0 release certificate is `76bb89673a2002633b1910d8785565c3015b26719afb31726f850866ae3f5396`.
 
 ## Troubleshooting
 
