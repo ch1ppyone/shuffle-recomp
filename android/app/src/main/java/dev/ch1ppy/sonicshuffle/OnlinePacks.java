@@ -9,6 +9,7 @@ import java.util.Locale;
 /** SS31 covers the exact native client and mounted files. Visual HD selection does not change it. */
 final class OnlinePacks {
     private static final String CLIENT_SHA="4fb6778832d89bcaac5cb32281c898677f6fef227696f8ffb3911eff34b340f8";
+    private static final String CLEAN_CLIENT_SHA="8f2b7da4561df4e2a363293fa4b7ec2ca10e8f76b5f5858c5b40ed0e48b5df9c";
     private static final String[] BANKS={"SpaceCatalog.txt","MAPDATA","Light","Bestiary","Players",
             "Sound","Textures","HD","Spaces"};
     private final MessageDigest digest;
@@ -39,7 +40,8 @@ final class OnlinePacks {
         String codes=selection.replace("H","");
         if (!codes.matches("M?R?S?C?U?") || codes.isEmpty())
             throw new IOException("Choose at least one mod for this room.");
-        if (!CLIENT_SHA.equals(ModFiles.sha256(binary)))
+        String actual = ModFiles.sha256(binary);
+        if (!CLIENT_SHA.equals(actual) && !CLEAN_CLIENT_SHA.equals(actual))
             throw new IOException("This native client has not been verified for modded online play.");
         digest.reset();
         update("StationSquareOnline\0USA-5.0-RC11\0");
