@@ -196,14 +196,14 @@ entries = [0x0C500068, 0x0C5003FA]
 file = "../extracted/disc/fs/SUBPROG/MG010.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C5001F4]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG011.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C500168]
 
 [[relocations]]
@@ -266,7 +266,7 @@ entries = [0x0C500072, 0x0C500296]
 file = "../extracted/disc/fs/SUBPROG/MG034.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C5001DC]
 
 [[relocations]]
@@ -287,7 +287,7 @@ entries = [0x0C50005C, 0x0C500D46]
 file = "../extracted/disc/fs/SUBPROG/MG040.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C500098]
 
 [[relocations]]
@@ -371,14 +371,14 @@ entries = [0x0C500150]
 file = "../extracted/disc/fs/SUBPROG/MG103.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C500098]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG21.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C5000CA]
 
 [[relocations]]
@@ -406,7 +406,7 @@ entries = [0x0C5002E0]
 file = "../extracted/disc/fs/SUBPROG/SMG52.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C5000CA]
 
 [[relocations]]
@@ -427,7 +427,7 @@ entries = [0x0C5001B4]
 file = "../extracted/disc/fs/SUBPROG/SMG81.BIN"
 dest = 0x8C500000
 overlay = true
-overlay_keys = [0]
+overlay_keys = [0, 0x20]
 entries = [0x0C500168]
 
 [[relocations]]
@@ -458,6 +458,217 @@ overlay = true
 overlay_keys = [0]
 entries = [0x0C50124C]
 
+# Remaining disc modules. Keep the existing slot order stable for patched translations.
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/PSGET1.BIN"
+dest = 0x8C600000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C600324, 0x0C6001EE, 0x0C6001D0, 0x0C601444, 0x0C601A00, 0x0C601B58, 0x0C601BD0, 0x0C601E44]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/RANKDEMO.BIN"
+dest = 0x8C600000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C6000A2, 0x0C600020, 0x0C60002E, 0x0C60074E, 0x0C60084A]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EXDEMO.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C5001E8, 0x0C500020, 0x0C500040, 0x0C50090E, 0x0C500930]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/RECORD.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x28]
+entries = [0x0C500020, 0x0C5002C8, 0x0C500118, 0x0C500344, 0x0C500A44]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/ENDING.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C5001EC]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVENT.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C50007A]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP00.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C50020C]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP01.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP02.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP03.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C5001FC]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP04.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP05.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C500224]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP06.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x20]
+entries = [0x0C5001F4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP07.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C50022C]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP08.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C5001A4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP09.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP10.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP11.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x20]
+entries = [0x0C5001DC]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP12.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C500230]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP13.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x9c]
+entries = [0x0C5001BC]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP14.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xc0]
+entries = [0x0C5001F8]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP15.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xc0]
+entries = [0x0C5001F8]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/EVP16.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x9c]
+entries = [0x0C5001BC]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/HPVIEW.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x28]
+entries = [0x0C500020]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/MDLVIEW.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C502960]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/PSGET2.BIN"
+dest = 0x8C600000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C6001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/SROOM.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C500104]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/TEST_0.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0x28]
+entries = [0x0C500020]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/TUTORIAL.BIN"
+dest = 0x8C500000
+overlay = true
+overlay_keys = [0, 0xb0]
+entries = [0x0C5001E4]
+
+[[relocations]]
+file = "../extracted/disc/fs/SUBPROG/VOIDEVT.BIN"
+dest = 0x8C600000
+overlay = true
+overlay_keys = [0]
+entries = [0x0C600240]
+
 [functions]
 pointers = true
 sweep = true
@@ -473,4 +684,11 @@ extra = [0x0C10233C, 0x0C0BDC46, 0x0C0BEB02, 0x0C0DECC4, 0x0C0DECB2, 0x0C0AE264,
         0x0C091572, 0x0C09BD32, 0x0C0A0D10, 0x0C0A0D46, 0x0C0A0D58, 0x0C0A0DB6, 0x0C0A4EB4,
         0x0C0A9872, 0x0C099AF2, 0x0C099B08, 0x0C090BA6, 0x0C0D851A, 0x0C0D9606, 0x0C0D960C,
         0x0C0D0B38, 0x0C090F2A, 0x0C0A0D84, 0x0C0BCC54, 0x0C0C761C, 0x0C0C76DC, 0x0C0D0514,
-         0x0C0D081C, 0x0C0D0884, 0x0C0D4AD0, 0x0C0D84BC, 0x0C0D8928, 0x0C0D9612]
+        0x0C0D081C, 0x0C0D0884, 0x0C0D4AD0, 0x0C0D84BC, 0x0C0D8928, 0x0C0D9612,
+        # Indirect targets observed during three- and four-player board sessions.
+        0x0C08FF0C, 0x0C090F7A, 0x0C0C2CEE, 0x0C0C2D08, 0x0C0C5AFC, 0x0C0CFD40, 0x0C0D7514]
+
+# Discovery now reaches these former pointer/sweep entries through enclosing functions.
+# Keep them as valid resume targets without splitting those functions.
+resume = [0x0C018D08, 0x0C018D12, 0x0C01A036, 0x0C0250E2, 0x0C034508, 0x0C0353F2,
+          0x0C038F24, 0x0C03A012, 0x0C03EA04, 0x0C08FF10, 0x0C0A2F42, 0x0C0B2FB6]

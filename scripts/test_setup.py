@@ -68,6 +68,24 @@ class SetupTest(unittest.TestCase):
 
 
 class RegionTest(unittest.TestCase):
+    def test_subprogram_inventory(self):
+        import tomllib
+
+        root = DREAMCOMP.parent
+
+        def modules(folder):
+            profile = tomllib.loads((root / folder / "sonicshuffle.toml").read_text())
+            files = [Path(r["file"]).name for r in profile["relocations"] if "file" in r]
+            self.assertEqual(len(files), len(set(files)))
+            return profile["game"]["region"], set(files)
+
+        # The PAL language selector is the only module absent from the NTSC discs.
+        _, common = modules("regions/Japan")
+        self.assertEqual(len(common), 87)
+        self.assertEqual(modules("regions/Europe")[1], common | {"PALSEL.BIN"})
+        region, active = modules("game")
+        self.assertEqual(active, common | {"PALSEL.BIN"} if region == "Europe" else common)
+
     def test_select_regional_profile(self):
         import shutil
         import tomllib

@@ -67,3 +67,30 @@ TEST_CASE("overlay: identical entry code uses the currently loaded image's liter
     m.write32(pc + 64, 0);
     CHECK(sh4::find_function(pc, &m) == nullptr);
 }
+
+TEST_CASE("overlay: internal calls and returns use the active translation's link address") {
+    System sys;
+    sys.install();
+    auto& m = sys.memory;
+    auto& c = sys.ctx;
+    constexpr std::uint32_t base = 0x0C0F1400u;
+    const auto resume = [](sh4::Ctx& ctx, Memory&, std::uint32_t pc) { ctx.r[0] = pc; };
+    const sh4::FunctionEntry entries[] = {
+        {base, &fa, sig_a, 2, base + 16, resume},
+        {0x8C0F1400u, &fb, sig_b, 2, 0x8C0F1410u, resume},
+    };
+    sh4::register_functions(entries, 2);
+
+    m.write16(base, sig_a[0]);
+    m.write16(base + 2, sig_a[1]);
+    sh4::call_indirect(c, m, 0x8C0F1404u);
+    CHECK(c.r[0] == base + 4);
+    CHECK(c.pc == 0x8C0F1404u);
+
+    m.write16(base, sig_b[0]);
+    m.write16(base + 2, sig_b[1]);
+    sh4::resume_at(c, m, 0xAC0F1408u);
+    CHECK(c.r[0] == 0x8C0F1408u);
+    CHECK(c.pc == 0xAC0F1408u);
+    CHECK(sys.untranslated.total() == 0);
+}

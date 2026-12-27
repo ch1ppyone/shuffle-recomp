@@ -23,6 +23,8 @@ namespace {
 // PC-relative loads. Check the loaded image before trusting folded constants.
 struct RegisteredFunction : FunctionEntry {
     OverlayMatch match;
+    // Range lookup uses physical addresses. The emitted resume switch uses the linker's alias.
+    std::uint32_t link_segment;
 };
 std::vector<RegisteredFunction>& table() {
     static std::vector<RegisteredFunction> t;
@@ -83,7 +85,7 @@ void register_functions(const FunctionEntry* entries, std::size_t count, Overlay
         t.push_back({FunctionEntry{entries[i].address & 0x1FFFFFFFu, entries[i].fn,
                                   entries[i].signature, entries[i].signature_words,
                                   entries[i].end ? entries[i].end & 0x1FFFFFFFu : 0u,
-                                  entries[i].resume}, match});
+                                  entries[i].resume}, match, entries[i].address & 0xE0000000u});
     // Signed (overlay) entries sort before the unconditional one at the same address.
     std::sort(t.begin(), t.end(), [](const FunctionEntry& a, const FunctionEntry& b) {
         if (a.address != b.address)
@@ -198,7 +200,7 @@ namespace {
 // The registered function whose range contains `address` and whose signature (if any) matches
 // memory. Ranges can overlap (discovery keeps shared tails as their own functions), so the scan
 // walks back from the first entry above the address.
-const FunctionEntry* find_containing(std::uint32_t address, ::dream::Memory* m) noexcept {
+const RegisteredFunction* find_containing(std::uint32_t address, ::dream::Memory* m) noexcept {
     const auto& t = table();
     const std::uint32_t phys = address & 0x1FFFFFFFu;
     auto it =
@@ -271,13 +273,13 @@ void resume_at(Ctx& c, ::dream::Memory& m, std::uint32_t pc) {
     c.pc = pc;
     const std::uint32_t phys = pc & 0x1FFFFFFFu;
     if (!interpreted(phys)) {
-        if (const FunctionEntry* e = find_containing(pc, &m)) {
+        if (const auto* e = find_containing(pc, &m)) {
             if (e->address == phys) {
                 e->fn(c, m);
                 return;
             }
             if (e->resume) {
-                e->resume(c, m, pc);
+                e->resume(c, m, e->link_segment | phys);
                 return;
             }
         }
@@ -359,12 +361,12 @@ void call_indirect(Ctx& c, ::dream::Memory& m, std::uint32_t target) {
     // config's.
     const std::uint32_t phys = target & 0x1FFFFFFFu;
     if (!interpreted(phys)) {
-        if (const FunctionEntry* e = find_containing(target, &m); e && e->resume) {
+        if (const auto* e = find_containing(target, &m); e && e->resume) {
             c.pc = target;
             // resume() dispatches on its own block starts and calls resume_miss for anything else,
             // so a target that is inside the range but not a block start still faults honestly
             // rather than running from the wrong place.
-            e->resume(c, m, target);
+            e->resume(c, m, e->link_segment | phys);
             return;
         }
     }
