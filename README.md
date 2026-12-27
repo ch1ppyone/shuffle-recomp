@@ -12,7 +12,7 @@
 ![Disc](https://img.shields.io/badge/Dreamcast-USA_%C2%B7_Europe_%C2%B7_Japan-343943?style=flat-square)
 [![AI-assisted](https://img.shields.io/badge/AI--assisted-7950f2?style=flat-square)](#ai-usage--contribution-policy)
 
-[Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md) · [AI policy](#ai-usage--contribution-policy)
+[Downloads](#downloads) · [Discs](#supported-discs) · [Quick start](#quick-start) · [Mods](#version-30) · [Online](#online-versus-beta) · [HD textures](#hd-textures) · [Saves](#controls-and-saves) · [Build guide](docs/BUILD.md) · [AI policy](#ai-usage--contribution-policy)
 
 </div>
 
@@ -24,12 +24,14 @@
 
 ## Downloads
 
-Choose a platform below. Back up your saves and finish any current match before updating. Android users upgrading from an earlier build should read [Android saves](#android-saves) first.
+**New in 3.0** · Play with up to 27 characters, watch Station Square flood over seven stages, or race downhill in City Escape. Each addition is optional. For a first game, download just the application for your device and select your own disc.
+
+**Upgrading from 0.2.0?** Finish any ongoing match in the old build, back up your saves and extract 3.0 into a fresh folder. Keep the previous installation until you have checked your slots. Update everyone in an online group together. On Android, read [which APK to install](#android-saves) before changing anything.
 
 | Platform | Download 3.0 | Start here |
 | --- | --- | --- |
 | macOS · Apple silicon | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-macOS-arm64.zip) | Extract and open **Sonic Shuffle Recompiled.app**. The app is ad-hoc signed and has not been notarized. |
-| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. |
+| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. The Windows executables are unsigned. |
 | Linux · x86-64 | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
 | Android · arm64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64.apk) | Android 8 or later with Vulkan. The main APK uses the new release certificate. |
 | Online server | [Python and Docker](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-Server-3.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
@@ -46,15 +48,22 @@ Install one application for your platform and select one supported image. The la
 | Europe | MK-5106050 V1.000 | English, French, German and Spanish |
 | Japan | HDR-0125 V1.001 | Japanese |
 
-In the full 3.0 build, the Russian pack adds a language choice under File Select on USA and Japan and a fifth option in Europe. The Dreamcast CDI export is for USA only.
+**One disc is enough.** If you own the European or Japanese release, you can play with people using the other two regions without supplying a second image. The launcher leaves your original image untouched.
 
-Online play, gameplay mods and desktop AI Upscale use a shared English client with optional Russian. Allow up to 1.1 GB of extra space per European or Japanese image for its local cache. This client uses separate local saves on these two regions. Turn off gameplay mods and AI Upscale for a local game in the original language.
+| What you launch | Which game data and saves you use |
+| --- | --- |
+| Local play with the base game, HD textures or the Russian translation alone | The selected region's own client, languages and local slots. |
+| Online play, any of the four gameplay packs, or desktop AI Upscale | A shared English client with optional Russian. Europe and Japan use a separate set of local slots in this mode. Online checkpoints are separate too. |
+
+On Europe and Japan, the launcher uses the bundled `Europe.sscompat` or `Japan.sscompat` patch and your disc to prepare a local cache for the shared client. Allow up to **1.1 GB per region** in addition to the image and your packs. Let preparation finish. If a local save seems to have disappeared, return to the same disc, gameplay packs and movie setting you used to start that game.
+
+With **Russian** enabled, USA and Japan gain a **Language** entry below **File Select**. Europe gains a fifth language in its existing menu. Selecting a language restarts the game. Check your slot again when the menu returns. [Exporting a Russian Dreamcast disc](#export-a-russian-dreamcast-disc) is a separate, USA-only feature.
 
 For a build from source, see [regional clients and optional data](docs/BUILD.md#regional-clients). Release downloads below refer to the full distribution.
 
 ## Quick start
 
-1. Install the build for your device. Keep your image and track files together. The launcher accepts **CHD, GDI, CUE, CDI or a ZIP containing one GDI and its tracks**. An image must match the supported game revision.
+1. Install the build for your device. Keep your image and track files together. The launcher accepts **CHD v5, GDI, CUE, CDI or a ZIP containing one GDI and its tracks**. An image must match the supported game revision.
 2. On desktop open **Game → Browse → Prepare image**. On Android use **Select Disc** and include all tracks when selecting a multi-file dump.
 3. Choose a save slot and press **Launch Game**. Start with the original textures. You can install the optional HD pack later.
 4. For local multiplayer, connect your controllers and assign them under **Controls**. Versus supports up to four local players on desktop.
@@ -72,6 +81,58 @@ Choose any combination in **Mods**. On desktop use **Download from GitHub** or s
 | [Russian](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) | Russian text and graphics for the original game and mods in SD and HD |
 | [AI Upscale](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/AI-Upscale-3.0.zip) | Six optional AI-upscaled movies at 1440 × 1080 on desktop. The original videos remain available. |
 
+**First game with mods** · Enable **Station Square** and **Characters** in the launcher, then press **Launch Game**. Start **VS Mode**, pick your players and scroll past Fourth Dimension Space in the board carousel. If you also enabled **New VS modes**, choose **Board Game → Classic** first. Story keeps its original four heroes and boards.
+
+### Station Square and Chaos Escape
+
+Station Square is a sixth VS board. Follow the train, take a manhole down to the sewers or ride the lift to Twinkle Park. The stone count changes the routes you can take.
+
+| Stones | What changes |
+| --- | --- |
+| 0/7 | The streets are dry. Watch for traffic outside the station. |
+| 1/7–2/7 | Rain starts. Water bursts through manholes and the tunnel floods more often. |
+| 3/7–4/7 | Water reaches the lower streets. A shortcut closes, but players already there can still leave. |
+| 5/7–6/7 | Traffic stops, Chaos 0 appears more often and the last train departs automatically as the alarm sounds. |
+| 7/7 | Void calls forth Perfect Chaos. Race down Speed Highway to the fountain in **Chaos Escape** before the final standings. |
+
+At night, face **ZERO**, **E-101 Beta Mk II** and **Chaos 4** near City Hall. **Chaos 6** guards the seventh stone. To practise the finale directly, choose **Sonic’s Room → Mini Game Select → Stage Clear → Chaos Escape**.
+
+### Characters and abilities
+
+The Characters pack adds **Shadow, Metal Sonic, Tikal, Chaos 0, Mephiles, Dr. Eggman, Vector, Espio, Charmy, Jet, Rouge, E-123 Omega, Blaze, Cream with Cheese, Silver, Infinite, Zavok, Storm and Wave**. Cheese accompanies Cream and shares her slot. The 19 newcomers have individual Battle moves and no voice lines.
+
+Highlight a new character in VS and press **Y** to read their board ability and S-card attack. Vector earns three rings at the first junction on his route and breathes fire in Battle. Cream directs Cheese to attack once with a regular card and twice with an S card.
+
+### New VS modes and Card Clash
+
+| Choose in VS | What you can do |
+| --- | --- |
+| **Board Game** | Play Classic, Party, Blitz or Chaos Mode. Use Board Remix to edit spaces on the five original boards. |
+| **Duel VS** | Play a board with two local players, no CPU turns and a pool of mini-games suited to two players. |
+| **Competitions** | Start a Tournament, Teams 2×2 or Elimination series. Between tournament boards, choose **Continue** to resume. |
+| **Mini-Games** and **Minigame Marathon** | Pick from 49 original mini-games or play a series. Use **Play again** for a rematch with the same players. In Chaos Escape choose **Race again**. |
+| **Card Duels** | Practise without staking rings. To trigger a duel during a board game, follow the steps below. |
+
+**Try Card Clash on a board**
+
+1. Enable **New VS modes**. Choose **VERSUS → Board Game → Party → House rules**.
+2. Set **Game** to **Card Clash**. Change **Extra duels** from 0% to 25% for occasional duels or 100% to try it on the next eligible space. Set **Stake** and choose **Done → Play**.
+3. Pick a board and land on a regular blue or red ring space. Traps and special events can take priority. Choose a rival, then match the top card by colour or symbol. Empty your hand first to win the stake.
+
+Classic and Duel VS skip House rules. With **Fair CPU** enabled, the CPU can plan around cards in its own hand. If Amy holds a six, she can choose it. If she takes one of your hidden cards, she has to pick blind.
+
+### City Escape
+
+Enable **City Escape** to add the race to the random mini-game draw on every available board, including two-player Duel VS. It works without Station Square. You have **45 seconds** to score as many cars as possible.
+
+Steer with the stick or D-pad, press **A** to ram and **B** to jump. Jump through the double arrows for a speed boost. You score one point for each car you ram, land on or hit in a chain reaction. A rolling car can keep the chain going until it breaks apart.
+
+### Movies, textures and title screen
+
+On desktop, uncheck **Game → Skip intro** to see the opening. The six original 320 × 240 movies play in a centred 640 × 480 area. **AI Upscale** plays them at 1440 × 1080 in 4:3 with the original game audio. Windows uses Media Foundation for playback.
+
+Under **Extras → Title screen logo**, choose **Original · Dreamcast** or **New · Recompiled**. For the HD assets bundled with Station Square and City Escape, enable **HD texture pack** and leave the folder empty. The [two-part HD download](#hd-textures) covers the original game.
+
 ### Export a Russian Dreamcast disc
 
 Open **Extras → Dreamcast → Export Russian CDI** on desktop. Select an original USA
@@ -82,7 +143,7 @@ drive with at least 2 GB free. The launcher checks the source, patch and output.
 The output is a standalone Alpha 4.3.2 CDI for Flycast or a MIL-CD compatible Dreamcast.
 Hardware testing is pending. For the recompiled game on desktop or Android, use the Russian ZIP with any supported image.
 
-[Download the standalone patch with both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-Alpha4.3.2-Patch.zip).
+[Download the standalone patch with both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-Alpha4.3.2-Patch.zip) · [Individual xdelta file](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta)
 See [build dependencies and verification](docs/BUILD.md#dreamcast-translation).
 
 ### RecompLauncher
@@ -102,6 +163,8 @@ out of that list. Starting Shuffle normally keeps using your existing profile.
 **2–4 players · One device per player · Crossplay beta · Protocol 6**
 
 Players can mix regions in one room. Use matching online builds and gameplay packs. One desktop player hosts. Android joins new matches. There is no permanent public server. Room codes work on the relay that created them.
+
+**Playing with mods** · On desktop, enable **Online → Play online with active mods**. Everyone should enable the same gameplay packs and versions. Match the host’s Russian translation setting too. External HD textures and desktop AI Upscale can differ. On Android, import the matching ZIPs and set the same options before joining. For an original-game room, leave the modded online option off.
 
 | Where you play | How to connect |
 | --- | --- |
@@ -149,6 +212,8 @@ Open either image at full size to compare the same frame and camera.
 
 ### Desktop video and saves
 
+**Resume a local VS game** · Select the same disc, slot, packs, language and HD settings. In **Mods → Local VS**, check **Continue the unfinished VS game in this profile**, then launch. The game replays the match to the beginning of the saved turn. A long game can take several minutes to restore. For an online match use [the online recovery steps](launcher/ONLINE.md#continue-a-saved-match).
+
 On desktop, select **16:9**, **MSAA 4×** and **60 FPS** on the Video tab.
 The equivalent command-line options are `--wide-view --msaa 4 --smooth60`.
 The camera shows more geometry at the sides while the interface stays centred.
@@ -190,6 +255,10 @@ The SHA-256 fingerprint of the 3.0 release certificate is `76bb89673a2002633b191
 | Problem | What to check |
 | --- | --- |
 | Image rejected | Check the [disc revision](#supported-discs), include every track and prepare the image again. |
+| Local game only | Check free space and keep the whole extracted launcher folder together. On desktop choose **Prepare image** again. If needed, use **Rebuild**. |
+| Station Square is missing | Enable the Station Square pack, start VS and check the regular board carousel. The board sits between Fourth Dimension Space and Emerald Coast. |
+| Card Clash never starts | In Party, check **House rules → Extra duels**. At 0% the extra encounters are disabled. |
+| Online packs do not match | Compare all four gameplay packs and Russian with the host. Reimport the matching 3.0 ZIPs, then rejoin the room. |
 | Black window or slow rendering | Update your Vulkan driver. Try a lower resolution with MSAA and interpolation disabled. Include launcher logs when reporting a crash. |
 | Room unavailable | Check that everyone uses the same server and build. A local address only works on that host. [Connection checklist](launcher/ONLINE.md#troubleshooting). |
 | HD verification failed | Check free space and download both official ZIPs again. The launcher verifies the files against the bundled manifest. |
@@ -210,6 +279,8 @@ Contributors are responsible for the quality and correctness of their submission
 **We judge contributions by their quality, functionality, and reliability — not by whether they were written by hand or with AI assistance.**
 
 ## Building and credits
+
+3.0 runs the recompiled SH-4 game code natively. The [source build](docs/BUILD.md) covers the base port, launcher and relay. Building a specific regional client requires the matching disc. The full downloadable packages also contain NativeVS, compatibility patches and other resources built separately. Use the [platform downloads](#downloads) to play with the optional packs.
 
 [Build from source](docs/BUILD.md) · [Server sources](server) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Code license](LICENSE)
 
