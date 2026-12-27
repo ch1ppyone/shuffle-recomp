@@ -24,5 +24,5 @@ Thanks for looking. Before anything else, three rules that keep this project leg
 - Every change to the translator's emitter comes with a differential test.
 - Commit messages: imperative summary under 72 characters, a body that says why, and a `WP x.y`
   reference when the change advances a work package.
-- Release builds never contain an SH-4 interpreter. `DREAM_DEV_INTERPRETER` is a development aid and
-  CI builds both configurations so the fallback never becomes load-bearing.
+- Keep guest execution ahead-of-time compiled. Cover unresolved targets with a regression test
+  and retain the failing guest address in the diagnostic.

@@ -15,9 +15,25 @@ cmake -S . -B build-port-check -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-port-check --target sonicshuffle_boot
 ```
 
-Check for seven executed test groups, including port.setup. A missing pytest installation can produce a skipped group alongside a successful CTest exit status. Check the final link output separately for duplicate libraries. On macOS with CMake 3.29 or newer the game target uses CMP0156 to deduplicate archives using the linker's capabilities.
+Check for eight executed test groups with the renderer enabled, including port.setup and port.incremental. A missing pytest installation can produce a skipped group alongside a successful CTest exit status. Check the final link output separately for duplicate libraries. On macOS with CMake 3.29 or newer the game target uses CMP0156 to deduplicate archives using the linker's capabilities.
 
 Changes to function defaults belong in `FunctionSpec`. In particular a discovered function has an empty hook until a named hook is assigned. Keep the dimensions passed to the Vulkan presenter independent of its stored image dimensions. The external image path uses the caller's width and height.
+
+## USA disc routes
+
+After disc setup, run the base game with temporary saves. The first command checks all 49
+mini-games and 17 story events. The second runs selected routes.
+
+```sh
+python3 scripts/check_routes.py build-port-check/game/sonic-shuffle-recomp "/path/to/Sonic Shuffle.chd" --jobs 2
+python3 scripts/check_routes.py build-port-check/game/sonic-shuffle-recomp "/path/to/Sonic Shuffle.chd" MG033 CMG31 EVP00
+```
+
+Each route gets 5,650 guest frames, including startup. The check confirms the expected
+module in memory at the frame limit, a successful exit, zero traps and zero unresolved
+SH-4 transfers. Use the USA game profile and its matching disc. Coverage ends at the
+frame limit even if the mini-game continues beyond it. Tests of complete matches, other
+regions, saves and optional packs are separate.
 
 ## Launcher
 

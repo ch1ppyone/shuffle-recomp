@@ -24,14 +24,9 @@ These instructions build the base port, launcher and standalone relay. The optio
 
 ## Check native SH-4 coverage
 
-The default port build keeps the SH-4 interpreter available for unknown addresses. Its end-of-run report counts every untranslated target, including resumes. A clean run has `untranslated call targets: 0` and no `interpreted:` line.
+The game runs ahead-of-time compiled SH-4 code. Every configuration stops at an unknown call, resume address or interrupt handler. The log includes the guest address and the calling site. Run with `DREAM_TRACE_UNTRANSLATED=1` to identify the active overlay. Check for `untranslated call targets: 0` and `traps: 0` and confirm that the intended scene actually ran.
 
-For a stricter check, use a separate build directory after disc setup. A missing target stops this build at the first untranslated instruction transfer.
-
-```sh
-cmake -S . -B native-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_DEV_INTERPRETER=OFF
-cmake --build native-build --target sonicshuffle_boot
-```
+A fresh build of the game and any native extensions is required after this change. The runtime layout has changed. Do not mix older NativeVS objects with new runtime headers. Audio still uses the Dreamcast AICA hardware model, including its ARM7 and DSP.
 
 The USA profile translates all 87 disc subprograms. A successful run only covers the paths taken with that disc, inputs and set of mods.
 

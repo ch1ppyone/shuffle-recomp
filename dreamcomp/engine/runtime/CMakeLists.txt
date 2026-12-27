@@ -33,13 +33,6 @@ target_link_libraries(dream_runtime PUBLIC chdr-static)
 dream_target_defaults(dream_runtime)
 add_library(dream::runtime ALIAS dream_runtime)
 
-# WP2.7 / ADR 2: the interpreter fallback exists only in the development configuration. It reuses
-# the translator's decoder; the release runtime never links it.
-if(DREAM_DEV_INTERPRETER)
-  target_sources(dream_runtime PRIVATE src/devinterp/interpreter.cpp src/devinterp/replay.cpp)
-  target_link_libraries(dream_runtime PRIVATE dream::sh4dec)
-endif()
-
 if(DREAM_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

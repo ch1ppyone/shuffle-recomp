@@ -2,14 +2,13 @@
 """Diff two guest return traces (DREAM_TRACE_RETURNS) to the first real divergence.
 
     DREAM_TRACE_RETURNS=/tmp/t.log crazytaxi_boot --config ... --max-frames 120
-    DREAM_TRACE_RETURNS=/tmp/i.log crazytaxi_boot --config ... --max-frames 120 --interpret
+    DREAM_TRACE_RETURNS=/tmp/i.log previous/crazytaxi_boot --config ... --max-frames 120
     python3 tools/trace/diff_returns.py /tmp/t.log /tmp/i.log
 
-Each line is "rts_pc r0..r15 pr sr" in hex. RAM mirror bits are masked (translated code folds
-addresses to the 0x0C alias, the interpreter keeps the guest's 0xAC values), runs of identical
+Each line is "rts_pc r0..r15 pr sr" in hex. RAM mirror bits are masked, runs of identical
 lines are collapsed (polling loops), and a small window is used to resynchronise after a timing
 shift (an interrupt landing an iteration earlier in one run) so only a divergence that does not
-realign is reported. See docs/runtime-devinterp.md.
+realign is reported.
 """
 import argparse
 import sys

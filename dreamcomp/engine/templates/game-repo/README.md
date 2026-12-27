@@ -32,7 +32,7 @@ Then replace `<TITLE>` and `<id>` through the skill, and follow
 ## Building
 
 ```
-cmake -S . -B build -DDREAM_DEV_INTERPRETER=ON
+cmake -S . -B build
 cmake --build build --target <id>_boot --parallel
 ./build/game/<id>_boot --config game/<id>.toml --no-audio --rtc-seed 1 --max-seconds 20
 ```

@@ -49,10 +49,6 @@ struct FunctionSpec {
 struct EmitOptions {
     bool fold_literals = true;  // MOV.L @(disp,PC) inside the image becomes a constant
     bool trace = false;         // call trace_return() before every return
-    // Bracket each function's plain entry with a ReplayScope, so a development run can compare it
-    // against the interpreter with the same inputs (runtime/devinterp/replay.h). Development only:
-    // it costs a constructor and destructor per call even when no harness is installed.
-    bool replay_hooks = false;
     bool irq_checks = true;  // interrupt polls at entry and back-edges (ADR 7)
     std::vector<std::uint32_t> overlay_keys;  // immutable 32-bit words, relative to load base
     bool overlay = false;    // table entries carry the code words they were translated from

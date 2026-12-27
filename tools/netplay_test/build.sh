@@ -98,5 +98,5 @@ for old, new in [('video-boot.o','probe.o'),('game-video','probe')]:
     assert n == 1
 (out/'link.sh').write_text(link.rstrip().removesuffix('&& :')+' -lz\n')
 PY
-c++ -std=gnu++20 -O3 -DNDEBUG -DDREAM_DEV_INTERPRETER=1 -DDREAM_WITH_AUDIO -DDREAM_WITH_RENDERER -DDREAMCOMP_PORT_ID='"sonicshuffle"' -DDREAMCOMP_PORT_TITLE='"Sonic Shuffle"' -I"$engine"/{runtime,translator,render,audio}/include -I"$engine/../include" -I"$engine/third_party/libchdr/include" -I/opt/homebrew/include -I"$engine/runtime/boot" -ffp-contract=off -frounding-math -c "$qa/boot.cpp" -o "$qa/probe.o"
+c++ -std=gnu++20 -O3 -DNDEBUG -DDREAM_WITH_AUDIO -DDREAM_WITH_RENDERER -DDREAMCOMP_PORT_ID='"sonicshuffle"' -DDREAMCOMP_PORT_TITLE='"Sonic Shuffle"' -I"$engine"/{runtime,translator,render,audio}/include -I"$engine/../include" -I"$engine/third_party/libchdr/include" -I/opt/homebrew/include -I"$engine/runtime/boot" -ffp-contract=off -frounding-math -c "$qa/boot.cpp" -o "$qa/probe.o"
 bash "$qa/link.sh"

@@ -1,8 +1,6 @@
 # dream_translator: SH-4 machine code to C++. The decoder, analysis passes and emitter arrive in
 # Phase 1 (WP1.1 to WP1.6). Kept free of any dependency on dream_runtime so it can be relicensed or
 # reused independently (ADR 1).
-# The decoder on its own: the dev interpreter (runtime, behind DREAM_DEV_INTERPRETER) reuses it
-# without pulling the emitter, discovery or TOML into the runtime.
 add_library(dream_sh4_decoder STATIC src/sh4/decoder.cpp)
 target_include_directories(dream_sh4_decoder PUBLIC include)
 dream_target_defaults(dream_sh4_decoder)

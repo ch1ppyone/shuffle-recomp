@@ -1,5 +1,9 @@
 # Bringing up a new title
 
+> This upstream document describes an earlier engine. The Shuffle port removed the SH-4
+> interpreter, its build option and its replay switches. The external test oracle is separate.
+> See the [current build instructions](../../../docs/BUILD.md#check-native-sh-4-coverage).
+
 How to take a Dreamcast disc you own and get it running, from `dcdisc new-game` to a release build.
 Written for someone who has not worked on this repository before.
 

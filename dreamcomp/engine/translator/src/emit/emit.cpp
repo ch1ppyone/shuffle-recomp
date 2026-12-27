@@ -295,9 +295,7 @@ public:
                         out << "    // falls through into the function at " << hex(stop) << "\n";
                         out << "    " << call_target_expr(stop) << " return;\n";
                     } else {
-                        // Control continues at `stop`, which no function of this unit starts at:
-                        // hand it to the runtime (the miss handler interprets it in dev builds
-                        // and it shows up in the untranslated-target log either way).
+                        // Resolve a possible cross-unit fallthrough through the runtime.
                         out << "    // falls off the end of the function range at " << hex(stop)
                             << "\n";
                         out << "    c.pc = " << hexu(stop) << "; call_indirect(c, m, " << hexu(stop)
@@ -319,18 +317,6 @@ public:
         const std::string name = spec_.name.empty() ? default_name(spec_.entry) : spec_.name;
         std::ostringstream out;
         out << "void " << name << "(Ctx& c, Memory& m) { ";
-        if (opt_.replay_hooks) {
-            // The mode this function was compiled for travels with the hook, so a development run
-            // can check it against the mode the guest actually arrives in (ADR 6). A bit that was
-            // inferred as unknown is not checked: those already get a runtime branch.
-            const FpMode assumed = entry_mode(false);
-            std::uint32_t bits = 0;
-            if (assumed.pr != kUnknown)
-                bits |= 0x1u | (static_cast<std::uint32_t>(assumed.pr) << 1);
-            if (assumed.sz != kUnknown)
-                bits |= 0x4u | (static_cast<std::uint32_t>(assumed.sz) << 3);
-            out << "ReplayScope _replay(" << hexu(spec_.entry) << ", " << hexu(bits) << "); ";
-        }
         if (!spec_.hook.empty() && spec_.hook_entry)
             out << "if (dream_hook_entry_" << spec_.hook << "(c, m)) return; ";
         if (fast_clone_bits_ != 0xFFFFFFFFu)

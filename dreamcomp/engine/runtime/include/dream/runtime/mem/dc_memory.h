@@ -139,10 +139,8 @@ public:
     std::uint32_t watch_lo = 1, watch_hi = 0;
     std::function<void(std::uint32_t addr, std::uint32_t value, unsigned size)> on_watch_write;
 
-    // Development aid: a rolling hash of every guest store. Two runs of the same program that
-    // agree on this did the same thing, whether one was translated and the other interpreted, so
-    // comparing it frame by frame finds where a translated run first goes wrong
-    // (docs/differential-harness.md). Off by default, and one predictable branch when on.
+    // A rolling hash of guest stores. Compare it frame by frame across builds to find the
+    // first divergent frame (docs/differential-harness.md). Off by default.
     bool hash_writes = false;
     std::uint64_t write_hash = 0, writes_hashed = 0;
     // Once the hashes say which frame diverged, the individual writes in a window around it say
@@ -159,10 +157,8 @@ public:
     // in those bits.
     bool hash_mask_segment = false;
 
-    // A journal of guest stores that can be undone, so the same guest function can be run twice
-    // from the same memory: once as translated code and once through the interpreter, and the two
-    // compared (docs/differential-harness.md). Device writes cannot be undone and must not be
-    // repeated, so one sets `journal_saw_device` and the comparison is abandoned for that call.
+    // A journal of reversible guest stores. Device accesses set journal_saw_device because
+    // replaying them could repeat side effects.
     struct WriteRecord {
         std::uint32_t addr;
         std::uint64_t old_value, new_value;

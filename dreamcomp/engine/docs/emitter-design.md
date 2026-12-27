@@ -1,5 +1,9 @@
 # Emitter design (WP1.2 to WP1.4)
 
+> This upstream document describes an earlier engine. The Shuffle port removed the SH-4
+> interpreter, its build option and its replay switches. The external test oracle is separate.
+> See the [current build instructions](../../../docs/BUILD.md#check-native-sh-4-coverage).
+
 How SH-4 machine code becomes C++. This is the contract between the translator (which writes the
 C++), the runtime (which supplies the context, memory and helpers it calls) and the differential
 harness (which checks the result against Flycast's interpreter). It refines ADR 4, ADR 6 and ADR 7.

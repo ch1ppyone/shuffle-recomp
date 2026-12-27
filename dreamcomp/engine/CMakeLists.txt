@@ -18,8 +18,6 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-option(DREAM_DEV_INTERPRETER
-  "Build the development-only SH-4 interpreter fallback (ADR 2). Never enabled in release builds." OFF)
 option(DREAM_BUILD_TESTS "Build unit tests and register them with CTest" ON)
 option(DREAM_WERROR "Treat warnings as errors in dream targets" ON)
 option(DREAM_RENDERER
@@ -84,6 +82,6 @@ if(DREAM_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
-message(STATUS "dream-recomp ${PROJECT_VERSION}: dev interpreter ${DREAM_DEV_INTERPRETER}, "
+message(STATUS "dream-recomp ${PROJECT_VERSION}: "
                "tests ${DREAM_BUILD_TESTS}, renderer ${DREAM_RENDERER}, "
                "host ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}")

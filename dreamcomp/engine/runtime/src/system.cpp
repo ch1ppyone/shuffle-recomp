@@ -4,11 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "dream/runtime/hle/bios.h"
 #include "dream/runtime/sh4/ops.h"
-#ifdef DREAM_DEV_INTERPRETER
-#include "dream/runtime/devinterp/interpreter.h"
-#endif
 
 namespace dream {
 
@@ -97,16 +93,7 @@ void System::enter_exception(sh4::Ctx& c, ::dream::Memory& m, std::uint32_t vect
                              c.pr, sp, c.r[15]);
         }
     } report{trace, c, pr_before, sp_before};
-#ifdef DREAM_DEV_INTERPRETER
-    if (interpret_all) {
-        devinterp::Options iopt;
-        iopt.call_translated = false;
-        iopt.native_lo = hle::Bios::kHookSystem;
-        iopt.native_hi = hle::Bios::kHookGd2 + 2;
-        devinterp::run(c, m, 0, iopt, nullptr);  // the handler's RTE ends the run
-    } else
-#endif
-        sh4::call_indirect(c, m, handler);  // returns after the handler's RTE
+    sh4::call_indirect(c, m, handler);  // returns after the handler's RTE
 }
 
 unsigned System::deliver_pending(sh4::Ctx& c, ::dream::Memory& m) {
@@ -180,27 +167,13 @@ void trace_overlay_target(const char* what, sh4::Ctx& c, ::dream::Memory& m, std
 }  // namespace
 
 void System::on_untranslated(sh4::Ctx& c, ::dream::Memory& m, std::uint32_t target) {
-    // Recorded either way: the log is what the next translate pass reads (ADR 2).
     untranslated.record(target, 4, false);
     if (untranslated_sites.size() < 32)
         untranslated_sites.emplace_back(target, c.pc);
     trace_overlay_target("call", c, m, target);
-#ifdef DREAM_DEV_INTERPRETER
-    // Run the untranslated code from memory until it returns to the caller's PR (or RTEs, for an
-    // exception handler), calling translated functions natively on the way.
-    const std::uint32_t return_to = c.pr;
-    c.pc = target;
-    devinterp::Stats st;
-    devinterp::run(c, m, return_to, {}, &st);
-    interpreter_runs += st.runs;
-    interpreted_instructions += st.instructions;
-    interpreter_native_calls += st.native_calls;
-#else
-    (void)m;
     char buf[96];
     std::snprintf(buf, sizeof buf, "untranslated call target 0x%08x from pc 0x%08x", target, c.pc);
     throw UntranslatedCall(target, c.pc, buf);
-#endif
 }
 
 void System::on_resume(sh4::Ctx& c, ::dream::Memory& m, std::uint32_t pc) {
@@ -208,22 +181,10 @@ void System::on_resume(sh4::Ctx& c, ::dream::Memory& m, std::uint32_t pc) {
     if (untranslated_sites.size() < 32)
         untranslated_sites.emplace_back(pc, c.pc);
     trace_overlay_target("resume", c, m, pc);
-#ifdef DREAM_DEV_INTERPRETER
-    // No return address to stop at: interpret until the run ends or the next non-local return
-    // (which propagates to sh4::run_guest).
-    c.pc = pc;
-    devinterp::Stats st;
-    devinterp::run(c, m, 0xFFFFFFFFu, {}, &st);
-    interpreter_runs += st.runs;
-    interpreted_instructions += st.instructions;
-    interpreter_native_calls += st.native_calls;
-#else
-    (void)m;
     char buf[96];
     std::snprintf(buf, sizeof buf, "cannot resume at 0x%08x (non-local return from pc 0x%08x)", pc,
                   c.pc);
     throw UntranslatedCall(pc, c.pc, buf);
-#endif
 }
 
 }  // namespace dream

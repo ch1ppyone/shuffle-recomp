@@ -203,9 +203,7 @@ head2 "2/3  Configuring the build"
 if [ -f "$build_dir/CMakeCache.txt" ]; then
   say "${DIM}$build_dir already configured; re-running to pick up the new title.${R}"
 fi
-# The development interpreter is what lets the program carry on past code the translator has not
-# found yet. Without it a new title stops at the first gap, which for a first run is every time.
-run cmake -S . -B "$build_dir" -DDREAM_DEV_INTERPRETER=ON
+run cmake -S . -B "$build_dir"
 
 head2 "3/3  Translating and building"
 say "${DIM}The translation happens now. Tens of megabytes of generated C++: this is the slow part.${R}"

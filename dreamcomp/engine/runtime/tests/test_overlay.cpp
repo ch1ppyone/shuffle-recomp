@@ -1,3 +1,5 @@
+#include <vector>
+
 #include "dream/runtime/sh4/abi.h"
 #include "dream/runtime/system.h"
 
@@ -39,11 +41,7 @@ TEST_CASE("overlay: one address dispatches to the translation whose code is in R
     m.write16(0x8C0F0000u, 0x000B);  // rts
     m.write16(0x8C0F0002u, 0x0009);  // nop
     sys.ctx.pr = 0x8C0F0100u;
-#ifdef DREAM_DEV_INTERPRETER
-    sh4::call_indirect(sys.ctx, m, 0x8C0F0000u);
-#else
     CHECK_THROWS_AS(sh4::call_indirect(sys.ctx, m, 0x8C0F0000u), UntranslatedCall);
-#endif
     CHECK(hits_a == 1);
     CHECK(hits_b == 1);
     CHECK(sys.untranslated.total() == 1);
@@ -93,4 +91,29 @@ TEST_CASE("overlay: internal calls and returns use the active translation's link
     CHECK(c.r[0] == 0x8C0F1408u);
     CHECK(c.pc == 0xAC0F1408u);
     CHECK(sys.untranslated.total() == 0);
+}
+
+TEST_CASE("overlay: a long function spans more than 1024 entries from other images") {
+    System sys;
+    sys.install();
+    constexpr std::uint32_t base = 0x8C500478u;
+    constexpr std::uint32_t end = 0x8C501090u;
+    const auto resume = [](sh4::Ctx& c, Memory&, std::uint32_t pc) { c.r[0] = pc; };
+    const sh4::FunctionEntry active{base, &fa, sig_a, 2, end, resume};
+    sh4::register_functions(&active, 1);
+    std::vector<sh4::FunctionEntry> others;
+    for (std::uint32_t i = 0; i < 1227; ++i) {
+        const auto pc = base + 4 + 2 * i;
+        others.push_back({pc, &fb, sig_b, 1, pc + 2, resume});
+    }
+    sh4::register_functions(others.data(), others.size());
+
+    sys.memory.write16(base, sig_a[0]);
+    sys.memory.write16(base + 2, sig_a[1]);
+    sh4::resume_at(sys.ctx, sys.memory, 0x0C50108Eu);
+    CHECK(sys.ctx.r[0] == end - 2);
+    sh4::call_indirect(sys.ctx, sys.memory, 0xAC50108Cu);
+    CHECK(sys.ctx.r[0] == end - 4);
+    CHECK(sys.untranslated.total() == 0);
+    CHECK_THROWS_AS(sh4::resume_at(sys.ctx, sys.memory, end), UntranslatedCall);
 }

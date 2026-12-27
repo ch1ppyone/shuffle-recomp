@@ -32,10 +32,8 @@ The runs it lists are the regions to investigate when the game stops somewhere. 
 missing addresses in the title's config and rebuild, and each seed usually pulls in more than one
 function. See [docs/emitter-design.md](docs/emitter-design.md).
 
-**A development interpreter covers what is still missing.** Building with
-`DREAM_DEV_INTERPRETER=ON` keeps an SH-4 interpreter in the binary as a fallback for untranslated
-code. Without it, the program stops at the first gap. No title is complete enough to build without
-it yet.
+**All builds stop at an unknown SH-4 target.** The report identifies the missing address.
+Rebuild with the additional entry or resume point after checking the active overlay.
 
 **Hardware is emulated, console software is replaced.**
 
@@ -63,7 +61,7 @@ how the repository can carry configs without carrying games.
 |---|---|---|---|
 | Crazy Taxi | yes | yes | **plays**: Full music and gameplay as well as saves. Played a good round without crashes |
 | Tech Romancer | yes | yes | boots, draws its options screen |
-| Metropolis Street Racer | yes | yes | boots and runs slowly. Its disc carries five code files and only the loader is configured, so almost everything falls back to the interpreter. |
+| Metropolis Street Racer | yes | yes | Only the loader is configured. Other code files need translation. |
 | Charge 'N Blast | yes | yes | boots, reads the disc, renders |
 
 One title is playable up to a point. If you bring your own game, expect it to translate, build, and
@@ -82,7 +80,7 @@ and it is covered under [When it stops](#when-it-stops).
 ```sh
 git clone --recurse-submodules <this repo>
 cd dream-recomp
-cmake -S . -B build -DDREAM_DEV_INTERPRETER=ON
+cmake -S . -B build
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 pip install -e tools/dcdisc

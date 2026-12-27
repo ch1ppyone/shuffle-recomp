@@ -24,8 +24,7 @@
 
 namespace dream {
 
-// Thrown by the release configuration (no dev interpreter) when emitted code transfers control to
-// an address with no translation. The fault log holds every miss recorded before it (ADR 2).
+// An unresolved guest call or resume is recorded in the fault log before execution stops.
 struct UntranslatedCall : std::runtime_error {
     UntranslatedCall(std::uint32_t target_, std::uint32_t from_, const std::string& what)
         : std::runtime_error(what), target(target_), from(from_) {}
@@ -67,16 +66,12 @@ public:
     // Diagnostics for exception frames: an RTE whose SPC is not the interrupted pc is a task
     // switch inside the handler (the guest kernel resumed a different context).
     std::uint64_t task_switch_rtes = 0;
-    // Dev builds: deliver exception handlers through the interpreter too (launcher --interpret).
-    bool interpret_all = false;
     bool advancing_for_device = false;  // re-entrancy guard for the device-access clock advance
     std::vector<std::uint32_t> frame_pcs, frame_sps;
     std::vector<std::array<std::uint32_t, 4>> first_switches;  // from pc, from r15, to pc, to r15
     // (target, call site) of the first untranslated calls, for the launcher report.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> untranslated_sites;
     mem::FaultLog untranslated;  // call targets with no translation (size field = 4, write = 0)
-    // Dev interpreter (DREAM_DEV_INTERPRETER only; zero otherwise)
-    std::uint64_t interpreter_runs = 0, interpreted_instructions = 0, interpreter_native_calls = 0;
 
 private:
     void enter_exception(sh4::Ctx& c, ::dream::Memory& m, std::uint32_t vector_offset);

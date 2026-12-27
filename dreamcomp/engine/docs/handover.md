@@ -1,5 +1,9 @@
 # Where the project is, and what to pick up next
 
+> This upstream document describes an earlier engine. The Shuffle port removed the SH-4
+> interpreter, its build option and its replay switches. The external test oracle is separate.
+> See the [current build instructions](../../../docs/BUILD.md#check-native-sh-4-coverage).
+
 Written 2026-09-13. This is the rolling pick-up point: what the last session did, what is open, and
 what the next session should start on. The permanent records are elsewhere and this file never
 replaces them — `docs/progress.md` is the ledger of work packages, `docs/autonomous-log.md` records

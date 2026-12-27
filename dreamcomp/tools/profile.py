@@ -148,8 +148,6 @@ def category(frames):
     f = first_ours
     if f.startswith("fn_"):
         return "guest code (translated)"
-    if "devinterp" in f:
-        return "guest code (interpreter)"
     if any(k in f for k in ("dream::mem::", "DcMemory", "dream::Memory", "Memory::")):
         return "guest memory access (engine)"
     if "dream::aica" in f or "arm7" in f.lower():

@@ -15,10 +15,7 @@
 #
 # TITLE      what the build prints while translating; defaults to <id>.
 # BOOT_TEST  register `<id>.boot`, a CTest that boots the title as far as its first display list.
-#            Only with a disc image next to the game directory and DREAM_DEV_INTERPRETER on: until
-#            discovery is closed the boot reaches code the translator has not emitted, and only the
-#            development configuration can carry on past that (ADR 2). The release configuration
-#            aborts with the fault log by design.
+#            Requires a local disc image next to the game directory.
 
 set(DREAM_TRANSLATE_EXTRA_FLAGS "" CACHE STRING
     "Extra dream-translate flags for the game units (--trace, --no-irq); development trees only")
@@ -157,7 +154,7 @@ function(dream_add_game id)
     set_source_files_properties(${_units} PROPERTIES COMPILE_OPTIONS "${DREAM_GAME_OPT_FLAG}")
   endif()
 
-  if(ARG_BOOT_TEST AND DREAM_DEV_INTERPRETER AND EXISTS ${_dir}/../${id}.chd)
+  if(ARG_BOOT_TEST AND EXISTS ${_dir}/../${id}.chd)
     add_test(NAME ${id}.boot
       COMMAND ${id}_boot --config ${_toml_path} --stop-on-ta --max-frames 900
               --report ${CMAKE_CURRENT_BINARY_DIR}/boot-report.txt)

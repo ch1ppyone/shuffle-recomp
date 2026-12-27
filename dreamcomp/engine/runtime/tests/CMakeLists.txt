@@ -3,7 +3,6 @@ add_executable(dream_runtime_tests
   test_fenv.cpp
   test_memory.cpp
   test_system.cpp
-  test_devinterp.cpp
   test_gdrom.cpp
   test_mod_disc.cpp
   test_bios.cpp

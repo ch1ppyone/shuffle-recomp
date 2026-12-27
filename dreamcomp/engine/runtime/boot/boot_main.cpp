@@ -64,10 +64,6 @@
 #include "dream/runtime/holly/pvrdma.h"
 #include "dream/runtime/sh4/ops.h"
 #include "dream/runtime/system.h"
-#ifdef DREAM_DEV_INTERPRETER
-#include "dream/runtime/devinterp/interpreter.h"
-#include "dream/runtime/devinterp/replay.h"
-#endif
 #include "dream/translator/config/game_config.h"
 #ifdef DREAM_WITH_AUDIO
 #include "dream/audio/sink.h"
@@ -133,8 +129,7 @@ void print_guest_backtrace() {
     }
     if (shown == 0)
         std::fprintf(stderr,
-                     "    (no emitted frames on the stack; the fault is in the runtime "
-                     "or in interpreted code)\n");
+                     "    (no translated guest frames on the stack)\n");
     std::free(names);
 #else
     std::fprintf(stderr, "  guest call chain: not available on this platform\n");
@@ -1956,13 +1951,6 @@ std::string report_text(dream::System& sys, dream::hle::Bios& bios, const dream:
     std::snprintf(buf, sizeof buf, "untranslated call targets: %llu\n",
                   static_cast<unsigned long long>(sys.untranslated.total()));
     s += buf;
-    if (sys.interpreter_runs || sys.interpreted_instructions) {
-        std::snprintf(buf, sizeof buf, "interpreted: %llu runs, %llu instructions, %llu native calls\n",
-                      static_cast<unsigned long long>(sys.interpreter_runs),
-                      static_cast<unsigned long long>(sys.interpreted_instructions),
-                      static_cast<unsigned long long>(sys.interpreter_native_calls));
-        s += buf;
-    }
     s += sys.untranslated.format();
     for (const auto& [target, from] : sys.untranslated_sites) {
         std::snprintf(buf, sizeof buf, "  0x%08x called from 0x%08x\n", target, from);
@@ -2243,10 +2231,6 @@ void usage(const char* argv0, std::FILE* out) {
         "  --mask-segment         ignore pointer segment bits when hashing and logging\n"
         "\n"
         "Development build only:\n"
-        "  --interpret            run everything through the interpreter\n"
-        "  --replay               check each translated call against the interpreter\n"
-        "  --replay-self-check    check the replay harness against itself\n"
-        "  --replay-only ADDR     restrict the replay check to one function\n"
         "  --validation           turn on Vulkan validation layers\n"
         "  --framebuffer-writeback  write rendered frames back into video memory\n"
         "  --hold-last-frame      show the last rendered frame while the guest displays a buffer the\n"
@@ -2320,7 +2304,6 @@ int main(int argc, char** argv) {
     // nobody chose is indistinguishable from a crash, and the flag is right there for the runs
     // that do want bounding: every headless check in this repository passes it explicitly.
     std::uint64_t max_frames = 0, max_seconds = 0, sample_every = 0;
-    bool interpret_all = false;  // dev builds: run everything through the interpreter
     std::string wav;             // --wav FILE: record the AICA output (16-bit stereo 44.1 kHz)
     std::string dump_aram;       // --dump-aram FILE: write the 2 MB of sound RAM at the stop
     std::string dump_ta;         // --dump-ta FILE: write one render's TA parameter stream
@@ -2427,12 +2410,6 @@ int main(int argc, char** argv) {
     // since a player expects sound; --no-audio turns it off for a run that is only being measured,
     // where a device that consumes at its own rate would pace the guest.
     bool audio = false, no_audio = false;
-    // --replay compares each guest function against the interpreter with the same inputs: the
-    // function runs, memory is put back, the interpreter runs it again, and the two exits are
-    // compared. Needs a build translated with --replay-hooks. --replay-only limits it to named
-    // functions, because comparing every call is slow.
-    bool replay_all = false, replay_self_check = false;
-    std::string replay_only;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--config") && i + 1 < argc)
             config = argv[++i];
@@ -2452,8 +2429,6 @@ int main(int argc, char** argv) {
             profile_interval_us = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
         else if (!std::strcmp(argv[i], "--sample") && i + 1 < argc)
             sample_every = std::strtoull(argv[++i], nullptr, 0);
-        else if (!std::strcmp(argv[i], "--interpret"))
-            interpret_all = true;
         else if (!std::strcmp(argv[i], "--wav") && i + 1 < argc)
             wav = argv[++i];
         else if (!std::strcmp(argv[i], "--dump-aram") && i + 1 < argc)
@@ -2563,12 +2538,6 @@ int main(int argc, char** argv) {
             audio = true;
         else if (!std::strcmp(argv[i], "--no-audio"))
             no_audio = true;
-        else if (!std::strcmp(argv[i], "--replay"))
-            replay_all = true;
-        else if (!std::strcmp(argv[i], "--replay-self-check"))
-            replay_self_check = true;
-        else if (!std::strcmp(argv[i], "--replay-only") && i + 1 < argc)
-            replay_only = argv[++i];
         else if (!std::strcmp(argv[i], "--write-log-range") && i + 1 < argc) {
             const char* spec = argv[++i];
             log_from = std::strtoull(spec, nullptr, 0);
@@ -3708,39 +3677,6 @@ int main(int argc, char** argv) {
         sys.sched.request(sampler, sample_every);
     }
 
-#ifdef DREAM_DEV_INTERPRETER
-    // DREAM_INTERP_RANGE=lo:hi hides the translations in that range so the interpreter runs them
-    // (bisection aid for translated-code bugs; see docs/runtime-devinterp.md).
-    if (const char* range = std::getenv("DREAM_INTERP_RANGE")) {
-        const char* colon = std::strchr(range, ':');
-        if (colon)
-            dream::sh4::set_interpret_range(
-                static_cast<std::uint32_t>(std::strtoul(range, nullptr, 0)),
-                static_cast<std::uint32_t>(std::strtoul(colon + 1, nullptr, 0)));
-    }
-    // DREAM_INTERP_FUNCS=addr,addr,... hides those individual functions, so a set can be shrunk
-    // until putting any member back brings a fault return. A range finds the neighbourhood; this
-    // finds the function.
-    // DREAM_INTERP_FUNCS=lo:hi,lo:hi,... hides those whole functions, so a set can be shrunk until
-    // putting any member back brings a fault return. A range finds the neighbourhood; this finds
-    // the function.
-    if (const char* list = std::getenv("DREAM_INTERP_FUNCS")) {
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> fns;
-        for (const char* p = list; *p;) {
-            char* end = nullptr;
-            const unsigned long lo = std::strtoul(p, &end, 0);
-            if (end == p)
-                break;
-            unsigned long hi = lo;
-            if (*end == ':')
-                hi = std::strtoul(end + 1, &end, 0);
-            fns.push_back({static_cast<std::uint32_t>(lo), static_cast<std::uint32_t>(hi)});
-            p = (*end == ',') ? end + 1 : end;
-        }
-        dream::sh4::set_interpret_functions(fns);
-        std::printf("interpreting %zu named functions\n", fns.size());
-    }
-#endif
     // DREAM_WATCH_WRITE=addr[:len]: log every guest store into that range with the last call
     // site, PR and r15 (development aid).
     if (const char* wv = std::getenv("DREAM_WATCH_WRITE")) {
@@ -3759,30 +3695,6 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(sys.spg.frames()));
         };
     }
-#ifdef DREAM_DEV_INTERPRETER
-    dream::devinterp::Replay replay(sys.ctx, sys.memory);
-    if (replay_all || replay_self_check || !replay_only.empty()) {
-        for (const char* p = replay_only.c_str(); *p;) {
-            char* end = nullptr;
-            const unsigned long v = std::strtoul(p, &end, 0);
-            if (end == p)
-                break;
-            replay.only.push_back(static_cast<std::uint32_t>(v));
-            p = (*end == ',') ? end + 1 : end;
-        }
-        replay.interrupts = &sys.interrupts_delivered;
-        replay.self_check = replay_self_check;
-        dream::devinterp::set_replay(&replay);
-        std::printf(
-            "replay: comparing %s against %s\n",
-            replay.only.empty() ? "every function" : "the named functions",
-            replay_self_check ? "the translated code again (self-check)" : "the interpreter");
-    }
-#else
-    (void)replay_all;
-    (void)replay_self_check;
-    (void)replay_only;
-#endif
     dream::sh4::GuestFn entry = dream::sh4::find_function(cfg.entry);
     if (!entry) {
         std::fprintf(stderr, "no translated function at entry 0x%08x\n", cfg.entry);
@@ -3812,40 +3724,7 @@ int main(int argc, char** argv) {
         }
     } profile_stop{!profile_file.empty()};
     try {
-#ifdef DREAM_DEV_INTERPRETER
-        if (interpret_all) {
-            // Everything interpreted: the translated code is never entered, so a divergence
-            // between this run and the translated one points at the emitter.
-            dream::devinterp::Options iopt;
-            iopt.call_translated = false;
-            iopt.native_lo = dream::hle::Bios::kHookSystem;
-            iopt.native_hi = dream::hle::Bios::kHookGd2 + 2;
-            sys.interpret_all = true;
-            sys.ctx.pc = cfg.entry;
-            // A cooperative task switch abandons the guest context it was running in: rte()
-            // throws NonLocalReturn past every host frame between there and here. run_guest()
-            // drives that loop for translated code, and this path does not go through it, so
-            // until now the first task switch under --interpret reached terminate -- and the
-            // handler below could not have caught it either, NonLocalReturn being a plain struct
-            // rather than a std::exception. Resuming an interpreted context needs nothing more
-            // than interpreting from the new PC; there is no entry point to re-enter.
-            for (;;) {
-                try {
-                    dream::devinterp::run(sys.ctx, sys.memory, 0, iopt, nullptr);
-                    break;
-                } catch (const dream::sh4::NonLocalReturn& n) {
-                    if (n.pc == 0)
-                        break;  // the return_to this run was started with
-                    sys.ctx.pc = n.pc;
-                }
-            }
-        } else
-#endif
-        {
-            (void)interpret_all;
-            (void)entry;
-            dream::sh4::run_guest(sys.ctx, sys.memory, cfg.entry);
-        }
+        dream::sh4::run_guest(sys.ctx, sys.memory, cfg.entry);
 #ifdef SS_NTSC_LANGUAGE
     } catch (const ntsc_language::Reload& language) {
         stop = "language change";
@@ -3911,29 +3790,6 @@ int main(int argc, char** argv) {
         std::printf("  %6.1f%%  %8.3f s  %10s        guest code, interrupts, HLE (the rest)\n",
                     100.0 * (host_s - accounted) / host_s, host_s - accounted, "");
     }
-#ifdef DREAM_DEV_INTERPRETER
-    if (dream::devinterp::replay()) {
-        dream::devinterp::set_replay(nullptr);
-        std::printf(
-            "replay: %llu calls compared, %llu skipped (device writes %llu, interrupts %llu, "
-            "non-local returns %llu, too long %llu), %zu disagreements\n",
-            static_cast<unsigned long long>(replay.compared),
-            static_cast<unsigned long long>(replay.skipped_device + replay.skipped_interrupt +
-                                            replay.skipped_nonlocal + replay.skipped_too_long),
-            static_cast<unsigned long long>(replay.skipped_device),
-            static_cast<unsigned long long>(replay.skipped_interrupt),
-            static_cast<unsigned long long>(replay.skipped_nonlocal),
-            static_cast<unsigned long long>(replay.skipped_too_long), replay.divergences().size());
-        std::printf(
-            "replay: %llu calls entered in a floating-point mode the emitter did not "
-            "compile for, in %zu functions\n",
-            static_cast<unsigned long long>(replay.mode_mismatches),
-            replay.mode_mismatch_functions.size());
-        for (std::uint32_t f : replay.mode_mismatch_functions) std::printf("  fn_%08x\n", f);
-        for (const auto& d : replay.divergences())
-            std::printf("  fn_%08x: %s\n", d.function, d.what.c_str());
-    }
-#endif
 #ifdef DREAM_WITH_AUDIO
     if (sink.is_open()) {
         sink.flush();

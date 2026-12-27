@@ -86,6 +86,20 @@ class RegionTest(unittest.TestCase):
         region, active = modules("game")
         self.assertEqual(active, common | {"PALSEL.BIN"} if region == "Europe" else common)
 
+    def test_usa_route_inventory(self):
+        import re
+        import tomllib
+
+        root = DREAMCOMP.parent
+        routes = json.loads((root / "launcher/assets/routes.json").read_text())
+        profile = tomllib.loads((root / "game/sonicshuffle.toml").read_text())
+        modules = {Path(r["file"]).stem for r in profile["relocations"] if "file" in r}
+        scenes = {key for key in modules if re.fullmatch(r"(?:[CS]?MG|EVP)\d+", key)}
+        shortcuts = {key for key, route in routes.items()
+                     if any(name.startswith(("SS_MG_", "SS_EVENT_INDEX")) for name in route[2])}
+        self.assertEqual(len(scenes), 66)
+        self.assertEqual(shortcuts, scenes)
+
     def test_select_regional_profile(self):
         import shutil
         import tomllib

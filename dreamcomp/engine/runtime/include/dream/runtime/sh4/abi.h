@@ -4,8 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <utility>
-#include <vector>
 
 #include "dream/runtime/memory.h"
 #include "dream/runtime/sh4/ctx.h"
@@ -44,14 +42,6 @@ void register_functions(const FunctionEntry* entries, std::size_t count, Overlay
 // Looks the guest address up in the merged table. Returns nullptr when untranslated. Entries with
 // a signature are only returned when `m` is given and the words match memory at `address`.
 GuestFn find_function(std::uint32_t address, ::dream::Memory* m = nullptr) noexcept;
-// Development aid: translations whose entry lies in [lo, hi) are hidden from find_function, so
-// calls to them take the miss handler (the dev interpreter). Used to bisect a translated-code bug
-// by address range; an empty range (the default) hides nothing.
-void set_interpret_range(std::uint32_t lo, std::uint32_t hi) noexcept;
-// Hides these function entries as well, whether or not they fall in the range above. A range says
-// "somewhere between here and there"; isolating a bug to one function needs an arbitrary subset,
-// so that it can be shrunk until putting any member back brings the fault return.
-void set_interpret_functions(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& fns);
 
 // Control transfers whose target is only known at run time.
 void call_indirect(Ctx& c, ::dream::Memory& m, std::uint32_t target);
@@ -67,9 +57,8 @@ void call_indirect(Ctx& c, ::dream::Memory& m, std::uint32_t target);
 
 // Fast non-local return (perf): a title that yields its task from a poll loop does thousands of
 // non-local returns a second, and a C++ exception per return made 94 % of the run's host time
-// exception unwinding. run_guest arms a jump target; while it is armed and no exception handler or
-// interpreter is on the host stack, nonlocal_return longjmps to it instead of throwing. The
-// exception is still used inside handlers and the interpreter, where RAII frames must unwind.
+// exception unwinding. run_guest arms a jump target. Outside exception handlers, nonlocal_return
+// jumps there directly. Inside handlers it throws so RAII frames can unwind.
 struct FastReturnBlock {
     FastReturnBlock();
     ~FastReturnBlock();
@@ -103,15 +92,13 @@ public:
     virtual void on_trapa(Ctx& c, ::dream::Memory& m, std::uint32_t imm) = 0;
     virtual void on_rte(Ctx& c, ::dream::Memory& m) = 0;
     virtual void on_untranslated(Ctx& c, ::dream::Memory& m, std::uint32_t target) = 0;
-    // A non-local return landed at `pc`, an address inside translated code with no resume label,
-    // or inside untranslated code. Unlike on_untranslated there is no return address to stop at:
-    // the runtime interprets from `pc` until the next non-local return or the run ends.
+    // A non-local return landed at an address without a translated resume label.
     virtual void on_resume(Ctx& c, ::dream::Memory& m, std::uint32_t pc) {
         on_untranslated(c, m, pc);
     }
     // True while an exception delivered by the runtime is on the C++ stack, so an RTE unwinds to
     // it. Otherwise RTE is a plain transfer to SPC with SR from SSR (Katana's startup enters the
-    // program that way); the interpreter continues there instead of returning.
+    // program that way).
     virtual bool in_exception_frame() const noexcept { return true; }
 };
 void set_hooks(Hooks* hooks) noexcept;
@@ -120,28 +107,7 @@ Hooks* hooks() noexcept;
 // An instruction the emitter does not lower yet (FPU before WP1.3, SH-4A only, illegal).
 [[noreturn]] void unimplemented(Ctx& c, std::uint32_t raw, std::uint32_t pc);
 
-// Optional trace hook, emitted under DREAM_TRACE at every function return; the harness uses it
-// to compare against the interpreter.
+// Optional trace hook emitted under --trace at every function return.
 void trace_return(Ctx& c, ::dream::Memory& m, std::uint32_t fn_address);
-
-// Brackets one guest function call so it can be compared against the interpreter
-// (devinterp/replay.h). Emitted around the plain entry point under --replay-hooks, never around the
-// resume entry, because a resume is the middle of a call and not the start of one. Does nothing
-// when no comparison harness is installed, which is always in a release build.
-struct ReplayScope {
-    // `assumed_mode` carries what the emitter compiled this function for: bit 0 set when PR was
-    // known and bit 1 its value, bit 2 set when SZ was known and bit 3 its value. A bit the
-    // emitter left unknown already gets a runtime branch and is not worth checking.
-    ReplayScope(std::uint32_t fn_address, std::uint32_t assumed_mode) noexcept;
-    ~ReplayScope();
-    ReplayScope(const ReplayScope&) = delete;
-    ReplayScope& operator=(const ReplayScope&) = delete;
-
-private:
-    // Both are unused in a release build, where the body compiles away with the dev interpreter.
-    [[maybe_unused]] std::uint32_t fn_;
-    [[maybe_unused]] std::uint32_t assumed_;
-    [[maybe_unused]] int uncaught_;
-};
 
 }  // namespace dream::sh4

@@ -246,17 +246,39 @@ TEST_CASE("system: TRAPA enters the general exception vector with TRA and EXPEVT
     CHECK(sys.traps_taken == 1);
     CHECK(sh4::read_sr(c) == 0x40000000u);
     CHECK(c.pc == 0x8C010100u);  // SPC restored by RTE
-    // An untranslated target is logged; with the dev interpreter it is executed from memory, in
-    // the release configuration it is fatal (ADR 2).
-    c.pr = 0x8C010200u;
-#ifdef DREAM_DEV_INTERPRETER
-    sys.memory.write16(0x8C123456u, 0x000Bu);  // rts
-    sys.memory.write16(0x8C123458u, 0x0009u);  // nop
-    sh4::call_indirect(c, sys.memory, 0x8C123456u);
-    CHECK(sys.interpreter_runs == 1);
-#else
-    CHECK_THROWS_AS(sh4::call_indirect(c, sys.memory, 0x8C123456u), UntranslatedCall);
-#endif
-    CHECK(sys.untranslated.total() == 1);
     sh4::set_hooks(nullptr);
+}
+
+TEST_CASE("system: untranslated calls and resumes fault even with executable code in RAM") {
+    System sys;
+    sys.install();
+    auto& c = sys.ctx;
+    constexpr std::uint32_t target = 0x8C123456u;
+    c.pc = 0x8C010100u;
+    c.pr = 0x8C010200u;
+    sys.memory.write16(target, 0x000Bu);      // rts
+    sys.memory.write16(target + 2, 0x7001u);  // add #1,r0 in the delay slot
+
+    CHECK_THROWS_AS(sh4::call_indirect(c, sys.memory, target), UntranslatedCall);
+    REQUIRE(sys.untranslated_sites.size() == 1);
+    CHECK(sys.untranslated_sites.front() == std::make_pair(target, 0x8C010100u));
+    CHECK_THROWS_AS(sh4::resume_at(c, sys.memory, target), UntranslatedCall);
+    CHECK(sys.untranslated.total() == 2);
+    CHECK(c.r[0] == 0u);
+}
+
+TEST_CASE("system: a missing interrupt handler faults and unwinds the exception frame") {
+    System sys;
+    sys.install();
+    auto& c = sys.ctx;
+    c.vbr = 0x8C040000u;
+    sh4::write_sr(c, 0x40000000u);
+    sys.memory.write32(0xA05F6930u, 0x8u);  // IML6NRM: VBlank-in -> IRL9
+    sys.holly.raise(holly::Irq::VBlankIn);
+    CHECK_THROWS_AS(sys.deliver_pending(c, sys.memory), UntranslatedCall);
+    REQUIRE(sys.untranslated_sites.size() == 1);
+    CHECK(sys.untranslated_sites.front().first == c.vbr + 0x600u);
+    CHECK(sys.nesting == 0);
+    CHECK(sys.frame_pcs.empty());
+    CHECK(sys.frame_sps.empty());
 }

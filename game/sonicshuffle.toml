@@ -58,11 +58,11 @@ entries = [0x0C500020, 0x0C500024, 0x0C50002C, 0x0C500046, 0x0C500064, 0x0C50006
              0x0C504616, 0x0C504690, 0x0C5047F0, 0x0C5048B0, 0x0C5048FE, 0x0C50492A,
              0x0C50494C, 0x0C504956, 0x0C5049E2, 0x0C504A36, 0x0C504C42, 0x0C504C66,
              0x0C504C9A, 0x0C504D30, 0x0C505158, 0x0C5052C4, 0x0C505314, 0x0C50557E,
-             0x0C505A26, 0x0C505A3C, 0x0C505A60, 0x0C505A82]
+             0x0C505A26, 0x0C505A3C, 0x0C505A60, 0x0C505A82, 0x0C5078DC]
 # A VBlank saved a task context at this instruction (the jsr itself, not a call return); 2060
 # resumes in the mash-A board run. It is inside a translated TRAP function, so split the block
 # there instead of seeding it as a function entry.
-resume = [0x0C505A5A]
+resume = [0x0C505A5A, 0x0C5000F2, 0x0C504958]
 
 # The opening movie loads MOVIE.BIN into the same slot (936 bytes). A call at frame 621 reaches
 # 0x8C500024, which is the entry its first word points to.
@@ -324,6 +324,7 @@ dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C5009E2]
+resume = [0x0C5048E8, 0x0C5048F4, 0x0C504906, 0x0C504912, 0x0C50491A, 0x0C504928]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG049.BIN"
@@ -505,13 +506,14 @@ dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C50007A]
+resume = [0x0C502E30]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP00.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
-entries = [0x0C50020C]
+entries = [0x0C50020C, 0x0C504B88]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP01.BIN"
@@ -525,7 +527,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP02.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xb0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C501258]
+resume = [0x0C50125C]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP03.BIN"
@@ -539,7 +542,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP04.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xb0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C50118C, 0x0C500578]
+resume = [0x0C5006C8, 0x0C501216]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP05.BIN"
@@ -581,7 +585,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP10.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xb0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C501978]
+resume = [0x0C501B0A]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP11.BIN"
@@ -665,7 +670,7 @@ file = "../extracted/disc/fs/SUBPROG/TUTORIAL.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xb0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C50555C]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/VOIDEVT.BIN"
@@ -693,9 +698,24 @@ extra = [0x0C10233C, 0x0C0BDC46, 0x0C0BEB02, 0x0C0DECC4, 0x0C0DECB2, 0x0C0AE264,
         # Indirect targets observed during three- and four-player board sessions.
         0x0C08FF0C, 0x0C090F7A, 0x0C0C2CEE, 0x0C0C2D08, 0x0C0C5AFC, 0x0C0CFD40, 0x0C0D7514,
         # Indirect calls reached during two-player VS setup.
-        0x0C0A7BC8, 0x0C0A7DFE]
+        0x0C0A7BC8, 0x0C0A7DFE,
+        # Indirect calls from disc overlays into the main executable.
+        0x0C084D02, 0x0C090B8A, 0x0C091412, 0x0C091436, 0x0C0930A4, 0x0C09475E, 0x0C094888,
+        0x0C096674, 0x0C096AB4, 0x0C0970BA, 0x0C099ABA, 0x0C099AD6, 0x0C09A8EA, 0x0C09AE12,
+        0x0C09CE50, 0x0C0A0D5E, 0x0C0A0D9A, 0x0C0A0DAE, 0x0C0A1C8A, 0x0C0A2DF4, 0x0C0A5F54,
+        0x0C0B0DB4, 0x0C0BD2AE, 0x0C0BDAF4, 0x0C0BE876, 0x0C0C71F4, 0x0C0C7582, 0x0C0C771C,
+        0x0C0C77A8, 0x0C0C7C58, 0x0C0C9FF8, 0x0C0CA004, 0x0C0CA02A, 0x0C0CA074, 0x0C0CA0B8,
+        0x0C0CA0CC, 0x0C0CA0E6, 0x0C0CA144, 0x0C0CA1BA, 0x0C0CA1C4, 0x0C0CFD6E, 0x0C0D04D4,
+        0x0C0D0858, 0x0C0D96D4,
+        # Preserve the pointer entry shared with a call delay slot.
+        0x0C028B00]
 
 # Discovery now reaches these former pointer/sweep entries through enclosing functions.
 # Keep them as valid resume targets without splitting those functions.
 resume = [0x0C018D08, 0x0C018D12, 0x0C01A036, 0x0C0250E2, 0x0C034508, 0x0C0353F2,
-          0x0C038F24, 0x0C03A012, 0x0C03EA04, 0x0C08FF10, 0x0C0A2F42, 0x0C0B2FB6]
+          0x0C038F24, 0x0C03A012, 0x0C03EA04, 0x0C08FF10, 0x0C0A2F42, 0x0C0B2FB6,
+          0x0C028FE6, 0x0C03EB00, 0x0C066B06, 0x0C09488E, 0x0C0A0D9E, 0x0C0BE81C,
+          # A return can also land in a shorter overlapping function.
+          0x0C028B02, 0x0C03751E, 0x0C037E3C, 0x0C0865D4, 0x0C0B64D4, 0x0C0B7FA4, 0x0C0B7FB2,
+          0x0C0B7FB8, 0x0C0B7FC0, 0x0C0B7FCC, 0x0C0B7FD4, 0x0C0B7FE0, 0x0C0B7FE6, 0x0C0B7FEC,
+          0x0C0B8568, 0x0C0B8572, 0x0C0B857E, 0x0C0B8592, 0x0C0B859C, 0x0C0B85A8, 0x0C0E5056]

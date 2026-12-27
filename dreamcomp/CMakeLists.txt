@@ -13,9 +13,6 @@ set(DREAMCOMP_ROOT ${CMAKE_CURRENT_SOURCE_DIR} CACHE INTERNAL "dreamcomp source 
 set(DREAM_TRANSLATE_TOOL "" CACHE FILEPATH "Host dream-translate executable for cross builds")
 
 # Engine defaults for ports (set before the engine's own option() calls, which then keep them).
-# D-003: the interpreter fallback ships, so a call target discovery missed degrades to slower
-# code instead of a crash, and the miss is reported for the next config round.
-set(DREAM_DEV_INTERPRETER ON CACHE BOOL "SH-4 interpreter fallback for untranslated code")
 set(DREAM_WERROR OFF CACHE BOOL "Warnings as errors in engine targets (engine CI keeps this on)")
 if(NOT PROJECT_IS_TOP_LEVEL)
   set(DREAM_BUILD_TESTS OFF CACHE BOOL "Engine unit tests (on when building dreamcomp itself)")

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Disc tooling | `engine/tools/dcdisc/` | Read `.cue`/`.gdi`/`.chd`, IP.BIN, ISO9660; extract the boot executable | GPL-2.0 (engine) |
 | Translator | `engine/translator/` (`dream-translate`) | Discover functions in the boot executable, emit one C++ function per guest function; FPSCR mode inference, delay slots, interrupt polls at entries/back-edges, `[hooks]` | MIT intent per engine ADR 1, in a GPL tree |
-| Runtime | `engine/runtime/` | Guest memory map, SH-4 context, scheduler, Holly interrupts, PVR2 TA/SPG, AICA + ARM7, GD-ROM and BIOS HLE, Maple, dev interpreter fallback | GPL-2.0 |
+| Runtime | `engine/runtime/` | Guest memory map, SH-4 context, scheduler, Holly interrupts, PVR2 TA/SPG, AICA + ARM7, GD-ROM and BIOS HLE, Maple | GPL-2.0 |
 | Renderer / window / audio | `engine/render/`, `engine/audio/` | Vulkan PVR2 renderer, presenter, SDL3 window + input, SDL3 audio sink | GPL-2.0 |
 | Launcher | `engine/runtime/boot/boot_main.cpp` | `main()`: flags, wiring, pacing, report | GPL-2.0 |
 | **Frontend** | `src/frontend/`, `frontend/` (`dreamcomp_frontend`, optional) | The launcher before the game (disc check, Load/Start Game) and the settings panel, also over the running game on Escape / pad Select ([FRONTEND.md](FRONTEND.md)); RmlUi + FreeType fetched at configure time | GPL-2.0 (RmlUi MIT, FreeType FTL/GPL-2.0) |
@@ -73,5 +73,5 @@ saved with `--save-settings`, so test runs never leave choices behind in the pla
 The CPU is translated ahead of time: the game's logic runs as native code the C++ compiler
 optimises, and individual functions can be replaced in C++ (hooks). The hardware the game drives
 directly (PowerVR2, AICA) stays emulated at register level, because that is where games depend on
-exact behaviour; the BIOS is replaced by native code so no BIOS image is needed. An SH-4
-interpreter remains as a fallback for code discovery missed (D-003).
+exact behaviour; the BIOS is replaced by native code so no BIOS image is needed. An unknown SH-4
+address stops execution and is recorded for the next translation pass (D-013).

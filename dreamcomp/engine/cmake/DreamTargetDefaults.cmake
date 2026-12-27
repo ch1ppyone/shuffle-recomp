@@ -23,8 +23,5 @@ function(dream_target_defaults tgt)
       -ffp-contract=off -frounding-math
       $<$<BOOL:${DREAM_WERROR}>:-Werror>)
   endif()
-  if(DREAM_DEV_INTERPRETER)
-    target_compile_definitions(${tgt} PRIVATE DREAM_DEV_INTERPRETER=1)
-  endif()
   set_target_properties(${tgt} PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 endfunction()

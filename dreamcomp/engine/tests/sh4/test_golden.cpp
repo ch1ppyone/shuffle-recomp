@@ -8,9 +8,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "dream/runtime/fenv.h"
@@ -18,9 +18,6 @@
 #include "dream/runtime/sh4/abi.h"
 #include "dream/runtime/sh4/ctx.h"
 #include "dream/runtime/sh4/ops.h"
-#ifdef DREAM_DEV_INTERPRETER
-#include "dream/runtime/devinterp/interpreter.h"
-#endif
 
 #include "doctest.h"
 #include "emitted_programs.h"
@@ -103,24 +100,7 @@ Golden parse(const std::filesystem::path& path) {
     return g;
 }
 
-// How a golden is executed. Translated: the emitted function. With the dev interpreter, the same
-// program is also run purely interpreted from the loaded image, and in hybrid mode where calls into
-// translated functions are made natively; all three must reproduce the oracle's state, which is the
-// interpreter's correctness argument (docs/runtime-devinterp.md).
-enum class Mode { Translated, Interpreted, Hybrid };
-
-const char* mode_name(Mode md) {
-    switch (md) {
-        case Mode::Translated:
-            return "translated";
-        case Mode::Interpreted:
-            return "interpreted";
-        default:
-            return "hybrid";
-    }
-}
-
-void replay(const Golden& g, const std::filesystem::path& image, dream::sh4::GuestFn fn, Mode md) {
+void replay(const Golden& g, const std::filesystem::path& image, dream::sh4::GuestFn fn) {
     dream::BareMemory m;
     {
         std::ifstream in(image, std::ios::binary);
@@ -143,29 +123,8 @@ void replay(const Golden& g, const std::filesystem::path& image, dream::sh4::Gue
     c.pc = g.entry;
     c.pr = 0x8C00FFF0;
     dream::sh4::write_fpscr(c, g.fpscr);
-    if (md == Mode::Translated) {
-        dream::sh4::run_guest(c, m, fn);
-    } else {
-#ifdef DREAM_DEV_INTERPRETER
-        dream::devinterp::Options opt;
-        opt.call_translated = md == Mode::Hybrid;
-        opt.catch_nonlocal = true;
-        opt.max_instructions = 50'000'000;
-        const auto stop = dream::devinterp::run(c, m, c.pr, opt);
-        CHECK(stop == dream::devinterp::Stop::Returned);
-#else
-        (void)fn;
-        return;
-#endif
-    }
+    dream::sh4::run_guest(c, m, fn);
     dream::fenv::reset_host();
-    // The virtual clock must not depend on how the code ran: the interpreter mirrors the emitter's
-    // cycle accounting, so every mode ends at the translated run's cycle count.
-    static std::map<std::string, std::uint64_t> translated_cycles;
-    if (md == Mode::Translated)
-        translated_cycles[g.name] = c.cycles;
-    else if (auto it = translated_cycles.find(g.name); it != translated_cycles.end())
-        CHECK_MESSAGE(c.cycles == it->second, "cycle count differs from the translated run");
 
     for (int i = 0; i < 16; ++i) {
         CAPTURE(i);
@@ -197,11 +156,6 @@ TEST_CASE("golden replay: every captured oracle state is reproduced") {
             files.push_back(e.path());
     std::sort(files.begin(), files.end());
     REQUIRE(!files.empty());
-    std::vector<Mode> modes{Mode::Translated};
-#ifdef DREAM_DEV_INTERPRETER
-    modes.push_back(Mode::Interpreted);
-    modes.push_back(Mode::Hybrid);
-#endif
     for (const auto& path : files) {
         const Golden g = parse(path);
         CAPTURE(g.name);
@@ -215,13 +169,9 @@ TEST_CASE("golden replay: every captured oracle state is reproduced") {
             if (g.program == p.name)
                 fn = p.entry;
         REQUIRE_MESSAGE(fn != nullptr, "program not linked into the test: " << g.program);
-        for (Mode md : modes) {
-            CAPTURE(mode_name(md));
-            replay(g, image, fn, md);
-        }
+        replay(g, image, fn);
         ++replayed;
     }
-    MESSAGE("replayed " << replayed << " goldens in " << modes.size() << " mode(s), skipped "
-                        << skipped << " (image not present)");
+    MESSAGE("replayed " << replayed << " goldens, skipped " << skipped << " (image not present)");
     CHECK(replayed > 0);
 }

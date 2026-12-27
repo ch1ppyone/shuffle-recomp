@@ -1,5 +1,9 @@
 # Differential harness (WP1.5)
 
+> This upstream document describes an earlier engine. The Shuffle port removed the SH-4
+> interpreter, its build option and its replay switches. The external test oracle is separate.
+> See the [current build instructions](../../../docs/BUILD.md#check-native-sh-4-coverage).
+
 The translator is checked against Flycast's SH-4 interpreter, not against hand-written expected
 values. The same program, initial registers and memory run on both sides; the final context must be
 identical bit for bit. This is the oracle ADR 5 chose (see `decisions/README.md`) and the tie-breaker

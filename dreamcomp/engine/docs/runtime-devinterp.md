@@ -1,5 +1,9 @@
 # Development interpreter (WP2.7)
 
+> This upstream document describes an earlier engine. The Shuffle port removed the SH-4
+> interpreter, its build option and its replay switches. The external test oracle is separate.
+> See the [current build instructions](../../../docs/BUILD.md#check-native-sh-4-coverage).
+
 The function-table miss handler for development builds (ADR 2). When emitted code transfers control
 to a guest address that has no translation, `System::on_untranslated` records the address in the
 fault log and, when `DREAM_DEV_INTERPRETER` is on, interprets the guest code from memory until

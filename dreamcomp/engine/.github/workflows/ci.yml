@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.name }} (dev interpreter ${{ matrix.devinterp }})
+    name: ${{ matrix.name }} (renderer ${{ matrix.renderer }})
     runs-on: ${{ matrix.os }}
     # Without this GitHub allows 360 minutes, and a job that hangs -- a test waiting on input, a
     # build waiting on a lock -- spends every one of them against the account before anyone looks.
@@ -18,9 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,  name: linux-x64,   devinterp: "OFF", renderer: "ON"  }
-          - { os: ubuntu-latest,  name: linux-x64,   devinterp: "ON",  renderer: "OFF" }
-          - { os: windows-latest, name: windows-x64, devinterp: "OFF", renderer: "OFF" }
+          - { os: ubuntu-latest,  name: linux-x64,   renderer: "ON"  }
+          - { os: ubuntu-latest,  name: linux-x64,   renderer: "OFF" }
+          - { os: windows-latest, name: windows-x64, renderer: "OFF" }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +48,6 @@ jobs:
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
-          -DDREAM_DEV_INTERPRETER=${{ matrix.devinterp }}
           -DDREAM_RENDERER=${{ matrix.renderer }}
           -DPython3_EXECUTABLE="${{ steps.py.outputs.python-path }}"
 
@@ -66,7 +65,7 @@ jobs:
   # private repository its runner minutes cost 10x Linux, so it runs only on manual dispatch and on
   # tags; make it unconditional if the repository goes public.
   build-macos:
-    name: macos-arm64 (dev interpreter OFF)
+    name: macos-arm64
     timeout-minutes: 40  # macOS minutes cost ten times Linux, so a stall here is the expensive one
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest

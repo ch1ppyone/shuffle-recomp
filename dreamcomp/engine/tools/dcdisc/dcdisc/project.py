@@ -225,7 +225,7 @@ def cmd_doctor(args) -> int:
         print(f"\n{failed} required check(s) failed; see the detail column.")
         return 1
     print("\nReady. Configure with:")
-    print("  cmake -S . -B build -DDREAM_DEV_INTERPRETER=ON")
+    print("  cmake -S . -B build")
     return 0
 
 

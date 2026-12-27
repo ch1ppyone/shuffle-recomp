@@ -3,17 +3,12 @@
 #include <algorithm>
 #include <csetjmp>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "dream/runtime/sh4/abi.h"
-#ifdef DREAM_DEV_INTERPRETER
-#include "dream/runtime/devinterp/replay.h"
-#endif
-#include <exception>
-
 #include "dream/runtime/sh4/ops.h"
 
 namespace dream::sh4 {
@@ -25,6 +20,7 @@ struct RegisteredFunction : FunctionEntry {
     OverlayMatch match;
     // Range lookup uses physical addresses. The emitted resume switch uses the linker's alias.
     std::uint32_t link_segment;
+    std::uint32_t max_end_through_here = 0;
 };
 std::vector<RegisteredFunction>& table() {
     static std::vector<RegisteredFunction> t;
@@ -92,67 +88,13 @@ void register_functions(const FunctionEntry* entries, std::size_t count, Overlay
             return a.address < b.address;
         return (a.signature != nullptr) > (b.signature != nullptr);
     });
-}
-
-namespace {
-std::uint32_t g_interp_lo = 0, g_interp_hi = 0;
-// Individually hidden functions, in addition to the range. A contiguous range can say "somewhere
-// between here and there", which is enough to find a neighbourhood and no more; isolating a bug to
-// the function that holds it needs to hide an arbitrary subset, so that a set can be shrunk until
-// removing any one member brings the fault back.
-std::vector<std::pair<std::uint32_t, std::uint32_t>> g_interp_set;
-
-bool interpreted(std::uint32_t phys) noexcept {
-    if (g_interp_lo != g_interp_hi && phys >= g_interp_lo && phys < g_interp_hi)
-        return true;
-    // Each entry is a whole function, not just its first address: a range hides everything inside
-    // a function, including the resume points a non-local return lands on, and a set has to mean
-    // the same thing or the two do not answer the same question.
-    auto it =
-        std::upper_bound(g_interp_set.begin(), g_interp_set.end(), phys,
-                         [](std::uint32_t a, const std::pair<std::uint32_t, std::uint32_t>& e) {
-                             return a < e.first;
-                         });
-    if (it == g_interp_set.begin())
-        return false;
-    --it;
-    return phys < it->second;
-}
-}  // namespace
-
-ReplayScope::ReplayScope(std::uint32_t fn_address, std::uint32_t assumed_mode) noexcept
-    : fn_(fn_address), assumed_(assumed_mode), uncaught_(std::uncaught_exceptions()) {
-#ifdef DREAM_DEV_INTERPRETER
-    if (auto* r = ::dream::devinterp::replay())
-        r->enter(fn_, assumed_);
-#endif
-}
-
-ReplayScope::~ReplayScope() {
-#ifdef DREAM_DEV_INTERPRETER
-    // A non-local return unwinds through here. Running the interpreter while an exception is in
-    // flight would be a second control transfer on top of the first, so the call is abandoned.
-    if (std::uncaught_exceptions() != uncaught_)
-        return;
-    if (auto* r = ::dream::devinterp::replay())
-        r->exit(fn_);
-#endif
-}
-
-void set_interpret_range(std::uint32_t lo, std::uint32_t hi) noexcept {
-    g_interp_lo = lo & 0x1FFFFFFFu;
-    g_interp_hi = hi & 0x1FFFFFFFu;
-    flush_fn_cache();  // hiding a function changes what find_function answers for it
-}
-
-void set_interpret_functions(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& fns) {
-    g_interp_set.clear();
-    g_interp_set.reserve(fns.size());
-    for (const auto& [lo, hi] : fns)
-        if (hi > lo)
-            g_interp_set.push_back({lo & 0x1FFFFFFFu, hi & 0x1FFFFFFFu});
-    std::sort(g_interp_set.begin(), g_interp_set.end());
-    flush_fn_cache();  // same reason as the range above
+    // A long function can span thousands of shorter functions from other overlays.
+    // The largest end in each sorted prefix tells a backward scan when it can stop.
+    std::uint32_t max_end = 0;
+    for (auto& entry : t) {
+        max_end = std::max(max_end, entry.end);
+        entry.max_end_through_here = max_end;
+    }
 }
 
 GuestFn find_function(std::uint32_t address, ::dream::Memory* m) noexcept {
@@ -161,15 +103,13 @@ GuestFn find_function(std::uint32_t address, ::dream::Memory* m) noexcept {
     if (slot.fn != nullptr && slot.phys == phys)
         return slot.fn;
     const auto& t = table();
-    if (interpreted(phys))
-        return nullptr;
     auto it =
         std::lower_bound(t.begin(), t.end(), phys,
                          [](const FunctionEntry& e, std::uint32_t a) { return e.address < a; });
     for (; it != t.end() && it->address == phys; ++it) {
         if (!it->signature) {
             // Reached only when no signed entry precedes it at this address, so this answer cannot
-            // change while the table and the interpret set stand.
+            // change until the next registration invalidates the cache.
             slot.phys = phys;
             slot.fn = it->fn;
             return it->fn;
@@ -206,9 +146,11 @@ const RegisteredFunction* find_containing(std::uint32_t address, ::dream::Memory
     auto it =
         std::upper_bound(t.begin(), t.end(), phys,
                          [](std::uint32_t a, const FunctionEntry& e) { return a < e.address; });
-    for (int n = 0; it != t.begin() && n < 1024; ++n) {
+    while (it != t.begin()) {
         --it;
-        if (!it->end || phys < it->address || phys >= it->end)
+        if (phys >= it->max_end_through_here)
+            break;
+        if (phys >= it->end)
             continue;
         if (!it->signature)
             return &*it;
@@ -272,16 +214,14 @@ void resume_at(Ctx& c, ::dream::Memory& m, std::uint32_t pc) {
     }
     c.pc = pc;
     const std::uint32_t phys = pc & 0x1FFFFFFFu;
-    if (!interpreted(phys)) {
-        if (const auto* e = find_containing(pc, &m)) {
-            if (e->address == phys) {
-                e->fn(c, m);
-                return;
-            }
-            if (e->resume) {
-                e->resume(c, m, e->link_segment | phys);
-                return;
-            }
+    if (const auto* e = find_containing(pc, &m)) {
+        if (e->address == phys) {
+            e->fn(c, m);
+            return;
+        }
+        if (e->resume) {
+            e->resume(c, m, e->link_segment | phys);
+            return;
         }
     }
     resume_miss(c, m, pc);
@@ -360,15 +300,13 @@ void call_indirect(Ctx& c, ::dream::Memory& m, std::uint32_t target) {
     // texture decode failures against none. Reaching the block is the runtime's job, not the
     // config's.
     const std::uint32_t phys = target & 0x1FFFFFFFu;
-    if (!interpreted(phys)) {
-        if (const auto* e = find_containing(target, &m); e && e->resume) {
-            c.pc = target;
-            // resume() dispatches on its own block starts and calls resume_miss for anything else,
-            // so a target that is inside the range but not a block start still faults honestly
-            // rather than running from the wrong place.
-            e->resume(c, m, e->link_segment | phys);
-            return;
-        }
+    if (const auto* e = find_containing(target, &m); e && e->resume) {
+        c.pc = target;
+        // resume() dispatches on its own block starts and calls resume_miss for anything else,
+        // so a target that is inside the range but not a block start still faults honestly
+        // rather than running from the wrong place.
+        e->resume(c, m, e->link_segment | phys);
+        return;
     }
     if (g_hooks) {
         g_hooks->on_untranslated(c, m, target);
@@ -413,9 +351,7 @@ void unimplemented(Ctx& c, std::uint32_t raw, std::uint32_t pc) {
     throw std::runtime_error(buf);
 }
 
-// DREAM_TRACE_RETURNS=path: one line per guest return with the rts address and the register
-// state, from translated code built with --trace and from the dev interpreter alike, so the two
-// runs of a title can be diffed to the first divergent return (docs/runtime-devinterp.md).
+// DREAM_TRACE_RETURNS=path records each native return and its register state for comparisons.
 void trace_return(Ctx& c, ::dream::Memory&, std::uint32_t rts_pc) {
     static FILE* out = [] {
         const char* path = std::getenv("DREAM_TRACE_RETURNS");

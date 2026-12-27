@@ -19,7 +19,27 @@ entry = 0x8C010000
 extra = [0x0C08A084, 0x0C08A0D2, 0x0C090138, 0x0C0980D6, 0x0C0A439E, 0x0C0A4908, 0x0C0A498A,
          0x0C0A8938, 0x0C0A931C, 0x0C0A9552, 0x0C0BE8A0, 0x0C0CFFC2, 0x0C0D010C,
          0x0C0D015E, 0x0C0D0170, 0x0C103AFC, 0x0C103B46, 0x0C103BD8, 0x0C103BE2,
-         0x0C103C1E, 0x0C103C96, 0x0C103D2A, 0x0C103D3A]
+         0x0C103C1E, 0x0C103C96, 0x0C103D2A, 0x0C103D3A,
+         # Indirect call targets for the board, story events and minigames.
+         0x0C016F68, 0x0C017A04, 0x0C0353A8, 0x0C086122, 0x0C0863BC, 0x0C091560, 0x0C0921DE,
+         0x0C0921FA, 0x0C09257E, 0x0C0925CE, 0x0C092A66, 0x0C092A8A, 0x0C092BC6, 0x0C0946F8,
+         0x0C095DB2, 0x0C095EDC, 0x0C097CDC, 0x0C09811C, 0x0C098722, 0x0C09B132, 0x0C09B14E,
+         0x0C09B16A, 0x0C09B180, 0x0C09BF62, 0x0C09C48E, 0x0C09D3AE, 0x0C09E4CC, 0x0C0A239C,
+         0x0C0A23D2, 0x0C0A23E4, 0x0C0A23EA, 0x0C0A2410, 0x0C0A2426, 0x0C0A243A, 0x0C0A2442,
+         0x0C0A3316, 0x0C0A44C0, 0x0C0A6608, 0x0C0A76A8, 0x0C0AAFC6, 0x0C0AF770, 0x0C0AFA30,
+         0x0C0B2580, 0x0C0BE454, 0x0C0BEAAE, 0x0C0BF2F4, 0x0C0BF446, 0x0C0BFF0C, 0x0C0C000E,
+         0x0C0C0076, 0x0C0C0302, 0x0C0C4532, 0x0C0C454C, 0x0C0C7340, 0x0C0C8A38, 0x0C0C8DC6,
+         0x0C0C8E60, 0x0C0C8F20, 0x0C0C8F60, 0x0C0C8FEC, 0x0C0C949C, 0x0C0CB8A0, 0x0C0CB8AC,
+         0x0C0CB8D2, 0x0C0CB91C, 0x0C0CB960, 0x0C0CB974, 0x0C0CB98E, 0x0C0CB9D6, 0x0C0CB9EC,
+         0x0C0CBA00, 0x0C0CBA1A, 0x0C0CBA62, 0x0C0CBA6C, 0x0C0D146A, 0x0C0D1492, 0x0C0D14A2,
+         0x0C0D14C2, 0x0C0D14D8, 0x0C0D15F4, 0x0C0D1622, 0x0C0D1D88, 0x0C0D1DC8, 0x0C0D20D0,
+         0x0C0D210C, 0x0C0D2138, 0x0C0D23EC, 0x0C0D2728, 0x0C0D6384, 0x0C0D8DC8, 0x0C0D9D70,
+         0x0C0D9DCE, 0x0C0DA1DC, 0x0C0DAEBA, 0x0C0DAEC0, 0x0C0DAEC6, 0x0C0DAF88, 0x0C0E0582,
+         0x0C0E0594]
+# Preserve former function starts and return sites shared with nested translations.
+resume = [0x0C01E512, 0x0C04EB06, 0x0C0863BE, 0x0C091564, 0x0C092BCC, 0x0C095EE2, 0x0C0A242A,
+         0x0C0A2444, 0x0C0A3336, 0x0C0B2F54, 0x0C0B65D2, 0x0C0BE43A, 0x0C0BFF0E, 0x0C0C001C,
+         0x0C0D20D6, 0x0C0D213E, 0x0C0D6386, 0x0C0E09A0, 0x0C0E09E2, 0x0C0E6926]
 
 [[relocations]]
 source = 0x0C030AB4
@@ -103,7 +123,7 @@ file = "../extracted/disc/fs/SUBPROG/EVP00.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
-entries = [0x0C50020C]
+entries = [0x0C50020C, 0x0C504B88]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP01.BIN"
@@ -117,7 +137,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP02.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xB0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C501258]
+resume = [0x0C50125C, 0x0C5043BA]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP03.BIN"
@@ -131,7 +152,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP04.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xB0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C500578, 0x0C50118C]
+resume = [0x0C5006C8, 0x0C501216]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP05.BIN"
@@ -160,6 +182,7 @@ dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C5001A4]
+resume = [0x0C54C29C, 0x0C54C2B6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP09.BIN"
@@ -173,7 +196,8 @@ file = "../extracted/disc/fs/SUBPROG/EVP10.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xB0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C501978]
+resume = [0x0C501B0A]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP11.BIN"
@@ -202,6 +226,7 @@ dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xC0]
 entries = [0x0C5001F8]
+resume = [0x0C54A3E6]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EVP15.BIN"
@@ -217,9 +242,11 @@ overlay = true
 overlay_keys = [0, 0x9C]
 entries = [0x0C5001BC]
 
+# EXDEMO, RANKDEMO and RECORD save P1 return addresses in task contexts.
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/EXDEMO.BIN"
 dest = 0x8C500000
+link_address = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C5001E8]
@@ -440,6 +467,7 @@ dest = 0x8C500000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C5009E2]
+resume = [0x0C504954, 0x0C504960, 0x0C504972, 0x0C50497E, 0x0C504986, 0x0C504994]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/MG049.BIN"
@@ -521,6 +549,7 @@ entries = [0x0C6001E4]
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/RANKDEMO.BIN"
 dest = 0x8C600000
+link_address = 0x8C600000
 overlay = true
 overlay_keys = [0]
 entries = [0x0C6000A2]
@@ -528,9 +557,10 @@ entries = [0x0C6000A2]
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/RECORD.BIN"
 dest = 0x8C500000
+link_address = 0x8C500000
 overlay = true
 overlay_keys = [0, 0x28]
-entries = [0x0C500020]
+entries = [0x0C500020, 0x0C500360]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/SMG21.BIN"
@@ -628,14 +658,16 @@ file = "../extracted/disc/fs/SUBPROG/TRAP.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0x24]
-entries = [0x0C500024]
+entries = [0x0C500024, 0x0C5078DC]
+# Resume the VBlank-suspended board task at its jsr instruction.
+resume = [0x0C505A5A]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/TUTORIAL.BIN"
 dest = 0x8C500000
 overlay = true
 overlay_keys = [0, 0xB0]
-entries = [0x0C5001E4]
+entries = [0x0C5001E4, 0x0C50555C]
 
 [[relocations]]
 file = "../extracted/disc/fs/SUBPROG/VOIDEVT.BIN"

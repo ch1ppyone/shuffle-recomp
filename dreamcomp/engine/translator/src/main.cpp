@@ -167,8 +167,6 @@ int cmd_emit(int argc, char** argv) {
             symbols = argv[++i];
         else if (!std::strcmp(argv[i], "--no-fold"))
             opt.fold_literals = false;
-        else if (!std::strcmp(argv[i], "--replay-hooks"))
-            opt.replay_hooks = true;
         else if (!std::strcmp(argv[i], "--trace"))
             opt.trace = true;
         else if (!std::strcmp(argv[i], "--no-irq"))
@@ -524,8 +522,6 @@ int cmd_game(int argc, char** argv) {
             out_dir = argv[++i];
         else if (!std::strcmp(argv[i], "--no-fold"))
             opt.fold_literals = false;
-        else if (!std::strcmp(argv[i], "--replay-hooks"))
-            opt.replay_hooks = true;
         else if (!std::strcmp(argv[i], "--trace"))
             opt.trace = true;
         else if (!std::strcmp(argv[i], "--no-irq"))
