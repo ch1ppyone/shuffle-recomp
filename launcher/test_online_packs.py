@@ -126,6 +126,11 @@ class OnlinePacksTest(unittest.TestCase):
             self.assertNotEqual(mac.content_hash().digest(), windows.content_hash().digest())
             self.assertEqual(self.launch(settings, key)[1]['SS_MOD_SIGNATURE'], key)
             self.assertNotEqual(windows.online_key(None), key)
+            with patch.object(station, 'ONLINE_NATIVE', approved):
+                native = mac.online_key(ru)
+                self.assertNotEqual(native, key)
+                self.assertEqual(native, windows.online_key(ru))
+                self.assertEqual(self.launch(settings, native)[1]['SS_MOD_SIGNATURE'], native)
             windows.binary.write_bytes(windows.binary.read_bytes() + b'changed')
             self.assertNotEqual(windows.online_key(ru), key)
             self.write(self.root / 'City-Escape/Light/CityRoute.z', b'other route')

@@ -44,6 +44,11 @@ class StationSlots(Slots):
 
 # Only these release builds share a simulation. Recheck mixed rooms before
 # adding new binaries. Other builds keep their exact executable identity.
+ONLINE_NATIVE = frozenset({
+    '356cd7b4618d5dd52d8067e5ff8c8d02d81218dbad98e2ca2489ca4460e95568',  # mac
+    '36a471a51a3ca90d75dd8081c0cf8a09cd1ef10fdd747388c2218c81e312776f',  # windows
+    '0663651b10aca3bd1db7600cce3ea87389ee5b1d781b79ddee68510b979405b1',  # linux
+})
 ONLINE_3_0 = frozenset({
     'eefdd68766a838d0ccbe112e3edf9d9a5f7f2b49f7e7291bfe1500396913c52f',  # Windows x64, clean NativeVS build
     '646f10d5622cfc8a22d833d0ee7a7ef0b6e05187057c1ba7dc632faf22763613',  # Linux x86-64, clean NativeVS build
@@ -261,6 +266,9 @@ class Station:
                 with path.open('rb') as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as data:
                     binary_id = hashlib.sha256(data).hexdigest()
                     # These bytes identify the simulation in existing online saves.
+                    if binary_id in ONLINE_NATIVE:
+                        digest.update(b'StationSquareOnline\0USA-5.0-native\0')
+                        continue
                     if binary_id in ONLINE_3_0:
                         digest.update(b'StationSquareOnline\0USA-5.0-RC11\0')
                         continue
