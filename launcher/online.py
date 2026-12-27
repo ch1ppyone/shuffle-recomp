@@ -1,6 +1,9 @@
 """Online tab, with optional embedded lobby for a trusted LAN."""
+from concurrent.futures import ThreadPoolExecutor
+import ipaddress
 import json
 import mmap
+import os
 import re
 import sys
 import sqlite3
@@ -12,12 +15,14 @@ from PyQt6.QtWebSockets import QWebSocket
 from PyQt6.QtWidgets import (QApplication,QComboBox,QCheckBox,QGridLayout,QHBoxLayout,
                              QLabel,QLineEdit,QPushButton)
 if __package__:
+    from .station import GAME_PACKS
     from .relay import CHECK_INTERVAL, GAME_VERSION, PROTOCOL, RETURN_WINDOW, Relay, send
     from .match import Match
     from .hand import HandWindow
     from .online_hud import OnlineHud
     from .online_save import Saves
 else:
+    from station import GAME_PACKS
     from relay import CHECK_INTERVAL, GAME_VERSION, PROTOCOL, RETURN_WINDOW, Relay, send
     from match import Match
     from hand import HandWindow
@@ -25,10 +30,29 @@ else:
     from online_save import Saves
 
 LOCAL = 'ws://127.0.0.1:27888'
+_checks = ThreadPoolExecutor(2, thread_name_prefix='online-mods')
+
+
+def verify_mods(model, settings):
+    """Worker task. The model and the settings snapshot contain no widgets."""
+    station, russian = model.online_packs(settings)
+    if game_version(station.binary) != GAME_VERSION:
+        raise ValueError('Incompatible game executable. Install an online build first.')
+    return station.online_key(russian)
 
 
 def shared_server():
-    return ""
+    assets = Path(__file__).parent / 'assets'
+    if getattr(sys,'frozen',False):
+        root = Path(sys.executable).resolve().parent
+        if root.name=='MacOS' and root.parent.name=='Contents':
+            root = root.parent / 'Resources'
+        assets = root / 'launcher' / 'assets'
+    try:
+        value = (assets/'temporary-server.txt').read_text().strip()
+    except OSError:
+        return ''
+    return value if re.fullmatch(r'wss://[a-z0-9-]+\.trycloudflare\.com',value) else ''
 
 
 def game_version(path):
@@ -60,6 +84,9 @@ class Online(QObject):
         self.retry = QTimer(self)
         self.retry.setSingleShot(True)
         self.retry.timeout.connect(self.reconnect)
+        self.pending = None
+        self.poll = QTimer(self)
+        self.poll.timeout.connect(self.finish_check)
         self.overlay = QLabel(window, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
                               Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput |
                               Qt.WindowType.WindowDoesNotAcceptFocus)
@@ -76,7 +103,10 @@ class Online(QObject):
         self.hud = OnlineHud(self)
         self.rows = []
         self.consent = False
-        self.settings = QSettings('ChippyOne','SonicShuffleOnline')
+        if os.environ.get("RECOMPLAUNCHER_DATA"):
+            self.settings = QSettings(str(save_root.parent / 'Online.ini'), QSettings.Format.IniFormat)
+        else:
+            self.settings = QSettings('ChippyOne','SonicShuffleOnline')
         self.page,_,layout = window._scroll_page()
         self.entry,box = window._card('ONLINE   /   VERSUS')
         layout.addWidget(self.entry)
@@ -108,6 +138,23 @@ class Online(QObject):
         self.separate_hand.setChecked(self.settings.value('separateHand',False,type=bool))
         self.separate_hand.clicked.connect(lambda on: self.settings.setValue('separateHand',on))
         box.addWidget(self.separate_hand)
+        self.lan_key = ''
+        self.station_lan = None
+        self.mods_online = None
+        if window.model.mods_client():
+            self.mods_online = QCheckBox('Play online with active mods')
+            self.mods_online.setToolTip('Enable the same packs in Mods on each device, including Russian. '
+                                        'External HD textures can differ. Online saves are separate.')
+            self.mods_online.toggled.connect(window.online_footer)
+            box.addWidget(self.mods_online)
+        if window.model.station_client():
+            self.station_lan = QCheckBox('Station Square Classic · LAN test')
+            self.station_lan.setToolTip('Each player needs the same build and game assets. Uses a fresh local profile.')
+            self.station_lan.toggled.connect(self.station_options)
+            box.addWidget(self.station_lan)
+            if self.mods_online:
+                self.mods_online.toggled.connect(self.station_lan.setDisabled)
+                self.station_lan.toggled.connect(self.mods_online.setDisabled)
         self.create = QPushButton('Create Room')
         self.create.setObjectName('onlineAction')
         self.create.clicked.connect(lambda: self.connect_room(True))
@@ -200,6 +247,18 @@ class Online(QObject):
             self.lan.setChecked(False)
             self.server.setText(self.shared)
 
+    def station_options(self, checked):
+        if checked:
+            self.previous_custom = self.advanced.isChecked()
+            self.previous_status = self.status.text()
+            self.advanced.setChecked(True)
+            self.status.setText('Station Square Classic  •  Use the same LAN build and local server.')
+        else:
+            self.advanced.setChecked(self.previous_custom)
+            self.status.setText(self.previous_status)
+        self.advanced.setEnabled(not checked)
+        self.window.online_footer()
+
     def copy_invite(self):
         slug = self.endpoint.removeprefix('wss://').removesuffix('.trycloudflare.com')
         QApplication.clipboard().setText(self.code+'@'+slug)
@@ -216,10 +275,57 @@ class Online(QObject):
         if self.sock:
             send(self.sock,*msg)
 
-    def connect_room(self, create):
-        if self.sock or self.match:
+    def mod_settings(self):
+        state = self.window._settings()
+        names = [name for _, name, _, _ in GAME_PACKS] + ['russian']
+        return {key: state.get(key) for name in names for key in (name + '_enabled', name + '_folder')}
+
+    def check_mods(self, create):
+        if self.pending is not None:
             return
-        build = game_version(self.window.model.executable())
+        settings = self.mod_settings()
+        self.entry.setEnabled(False)
+        self.join_card.setEnabled(False)
+        self.status.setText('Checking active mods…')
+        self.pending = (_checks.submit(verify_mods, self.window.model, settings), settings, create)
+        self.poll.start(35)
+
+    def finish_check(self):
+        if not self.pending or not self.pending[0].done():
+            return
+        task, settings, create = self.pending
+        self.pending = None
+        self.poll.stop()
+        self.entry.setEnabled(True)
+        self.join_card.setEnabled(True)
+        try:
+            key = task.result()
+            if settings != self.mod_settings() or not self.mods_online.isChecked():
+                raise ValueError('Your active mods changed. Check Mods and try again.')
+            if create is None:
+                if key != self.lan_key:
+                    raise ValueError('Your online client or active mods changed. Rejoin the room.')
+                self.reconnect(verified=True)
+            else:
+                self.connect_room(create, key)
+        except (OSError, ValueError) as exc:
+            if create is None:
+                self.disconnect_room(str(exc))
+            else:
+                self.status.setText(str(exc))
+
+    def connect_room(self, create, checked_key=''):
+        if self.sock or self.match or self.pending:
+            return
+        self.lan_key = ''
+        station = None
+        modded = self.mods_online and self.mods_online.isChecked()
+        if not modded and self.station_lan and self.station_lan.isChecked():
+            station = self.window.model.station_client()
+            if station is None:
+                self.status.setText('Station Square LAN is no longer installed.')
+                return
+        build = GAME_VERSION if modded else game_version(station.binary if station else self.window.model.executable())
         if build != GAME_VERSION:
             self.status.setText('Incompatible game executable. Install an online build first.')
             return
@@ -248,6 +354,27 @@ class Online(QObject):
         if create and self.lan.isChecked() and not local:
             self.status.setText('For local hosting, use '+LOCAL)
             return
+        if modded:
+            if not checked_key:
+                self.check_mods(create)
+                return
+            self.lan_key = checked_key
+        elif station:
+            try:
+                host = ipaddress.ip_address('127.0.0.1' if url.host() == 'localhost' else url.host())
+                if (url.scheme() != 'ws' or not host.is_private or host.is_unspecified
+                        or host.is_link_local or host.is_multicast):
+                    raise ValueError
+            except ValueError:
+                self.status.setText('Station Square tests require a local relay on a private IP address.')
+                return
+            try:
+                self.lan_key = station.lan_key()
+            except (OSError, ValueError) as exc:
+                self.status.setText(str(exc))
+                return
+        if self.lan_key:
+            build += '-' + self.lan_key
         self.endpoint = url.toString()
         public = bool(re.fullmatch(r'wss://[a-z0-9-]+\.trycloudflare\.com',self.endpoint))
         self.invite.setVisible(public)
@@ -275,7 +402,7 @@ class Online(QObject):
         self.open_socket(url, ('create' if create else 'join',PROTOCOL,nickname,code,build))
 
     def open_socket(self, url, request):
-        sock = self.sock = QWebSocket()
+        sock = self.sock = QWebSocket(parent=self)
         sock.setMaxAllowedIncomingMessageSize(4096)
         sock.setMaxAllowedIncomingFrameSize(4096)
         sock.connected.connect(lambda: send(sock,*request) if sock is self.sock else None)
@@ -285,6 +412,17 @@ class Online(QObject):
         self.timeout.start(4000 if self.retry_until else 10000)
         sock.open(url)
 
+    def _close_socket(self, *, abort=False):
+        sock, self.sock = self.sock, None
+        if sock:
+            # Qt can deliver disconnected during teardown, after Python releases the room.
+            sock.blockSignals(True)
+            if abort:
+                sock.abort()
+            else:
+                sock.close()
+            sock.deleteLater()
+
     def lost(self, message):
         if not self.match or not self.match.running or not self.ticket:
             self.disconnect_room(message)
@@ -292,22 +430,31 @@ class Online(QObject):
         self.timeout.stop()
         self.match.offline = True
         self.hand.hide()
-        sock, self.sock = self.sock, None
-        if sock:
-            sock.abort()
-            sock.deleteLater()
+        self._close_socket(abort=True)
         if not self.retry_until:
             self.retry_until = time.monotonic() + RETURN_WINDOW
         late = self.retry_until - time.monotonic() < RETURN_WINDOW - 30
         self.show_overlay('CPU playing · Reconnecting…' if late else 'Reconnecting…')
         self.retry.start(3000 if late else 750)
 
-    def reconnect(self):
+    def reconnect(self, verified=False):
         if not self.match or time.monotonic() >= self.retry_until:
             self.disconnect_room('Reconnect timed out.')
             return
-        self.open_socket(QUrl(self.endpoint), ('resume', PROTOCOL, self.code, self.ticket,
-                                               self.match.received))
+        request = ('resume', PROTOCOL, self.code, self.ticket, self.match.received)
+        if self.lan_key:
+            try:
+                if self.lan_key.startswith('SS31-'):
+                    if not verified:
+                        self.check_mods(None)
+                        return
+                else:
+                    self.window.model.checked_station_client(self.lan_key)
+            except (OSError, ValueError) as exc:
+                self.disconnect_room(str(exc))
+                return
+            request += (GAME_VERSION + '-' + self.lan_key,)
+        self.open_socket(QUrl(self.endpoint), request)
 
     def resumed(self, seq, check, repairing, acknowledged):
         m = self.match
@@ -389,15 +536,16 @@ class Online(QObject):
                           'Recovering match…' if m.repaired else 'ONLINE   /   VERSUS')
 
     def disconnect_room(self,message):
+        if self.pending:
+            self.poll.stop()
+            self.pending[0].cancel()
+            self.pending = None
         self.retry.stop()
         self.retry_until = 0
         self.ticket = ''
-        sock,self.sock = self.sock,None
         self.timeout.stop()
+        self._close_socket()
         self.end()
-        if sock:
-            sock.close()
-            sock.deleteLater()
         if self.relay:
             relay,self.relay = self.relay,None
             if len(self.rows)>1 and message:
@@ -438,7 +586,8 @@ class Online(QObject):
         self.save_warning = ''
         if len(names)<2:
             return
-        self.saves = Saves(self.save_root,names,self.index)
+        root = self.save_root / self.lan_key if self.lan_key else self.save_root
+        self.saves = Saves(root,names,self.index)
         try:
             self.catalog = self.saves.catalog()
         except (sqlite3.Error,OSError) as exc:
@@ -528,7 +677,7 @@ class Online(QObject):
                 self.modes(choices,selected,rematch)
                 self.render()
             elif op=='error':
-                if self.code:
+                if self.code and not self.retry_until:
                     self.status.setText(str(args[0]))
                 else:
                     self.disconnect_room(str(args[0]))
@@ -639,6 +788,7 @@ class Online(QObject):
             cells[3].setStyleSheet('color:#69ecc9;font-weight:700' if values[3]=='Ready' else 'color:#aabedb')
         can_start = len(self.rows)>=2 and all(r[2] and r[1] is not None for r in self.rows)
         self.ready.setVisible(not self.voting)
+        self.ready.setEnabled(len(self.rows) >= 2)
         self.start.setVisible(self.voting or self.index==self.host)
         self.start.setEnabled(self.voting or can_start)
         self.ready.setText('Unready' if self.rows[self.index][2] else 'Ready')

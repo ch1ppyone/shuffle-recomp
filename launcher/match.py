@@ -260,7 +260,11 @@ class Match(QObject):
         now = time.monotonic()
         if self.offline or self.paused:
             return
-        if now-self.last > (600 if self.repaired or self.restoring else 60):
+        # No pad traffic arrives during disc boot. Start the shorter stall timer at go().
+        timeout = 60 if self.running else 180
+        if self.repaired or self.restoring:
+            timeout = 600
+        if now - self.last > timeout:
             self.failed.emit('Timed out waiting for the game or another player.')
             return
         if not self.running or self.digest is not None or self.replay_cursor is not None:

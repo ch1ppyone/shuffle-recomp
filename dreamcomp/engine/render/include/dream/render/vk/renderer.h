@@ -136,6 +136,11 @@ private:
     std::unordered_map<std::uint64_t, VkDescriptorSet> frame_sets_;
     VkDescriptorSet fallback_set_ = VK_NULL_HANDLE;
     static constexpr unsigned kVertexRing = 4;
+    bool create_shadow_buffers();
+    VkDescriptorSetLayout shadow_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool shadow_pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet shadow_sets_[kVertexRing]{};
+    HostBuffer shadow_ring_[kVertexRing];
     HostBuffer vertex_ring_[kVertexRing];
     // Sorted translucent triangles reuse the frame's vertices through this index buffer. The same
     // ring slot as the vertex buffer, so a draw still in flight never has its indices rewritten.

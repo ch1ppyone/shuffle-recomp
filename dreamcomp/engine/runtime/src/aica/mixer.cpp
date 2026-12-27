@@ -1064,7 +1064,8 @@ void Mixer::dsp_step() {
             f |= (p[2] & 0x2000) ? kOpMrd : 0;
             f |= (p[2] & 0x8000) ? kOpTable : 0;
             f |= (p[3] & 0x100) ? kOpAdreb : 0;
-            f |= (p[3] & 0x80) ? kOpNxadr : 0;
+            if (p[3] & 0x80)
+                f |= kOpNxadr;
             op.flags = f;
         }
     }

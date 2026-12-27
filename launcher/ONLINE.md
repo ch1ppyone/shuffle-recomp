@@ -1,12 +1,36 @@
 # Sonic Shuffle Recompiled — Online Versus
 
-**BETA · 2–4 players · One device per player**
+**Experimental · 2–4 players · One device per player**
 
 If a friend sent you an invite, prepare your game and go straight to [Join a room](#join-a-room). Only one person needs to run a server for the group.
 
+## Choose a disc
+
+Each player supplies their own **Sonic Shuffle** image for **Sega Dreamcast**. Players can use different supported regions in the same room.
+
+| Region | Product code | Revision | Original local languages |
+|---|---|---|---|
+| USA | MK-51060 | V1.000 | English |
+| Europe | MK-5106050 | V1.000 | English, French, German and Spanish |
+| Japan | HDR-0125 | V1.001 | Japanese |
+
+Select CHD v5, CDI, GDI, CUE or a ZIP containing one GDI and its tracks. Keep the tracks beside their sheet. On Android, select the GDI or CUE sheet and all its tracks together.
+
+The launcher identifies the region automatically. For Europe and Japan, it prepares a private compatibility cache from your image for gameplay mods and online play. Allow up to 1.1 GB per region, plus space for any extracted tracks. Wait for preparation to finish. Your original image stays unchanged.
+
+Online matches, gameplay mods and desktop AI Upscale use the shared English game client. The Russian translation adds Russian to this client. Local games with gameplay mods or AI Upscale use separate save slots on Europe and Japan. Turn those options off to return to the original regional languages and saves. The translation by itself also works in the original regional game.
+
+## Optional mods on desktop
+
+Leave **Online → Play online with active mods** off to play the base game. To host or join a modded room, enable it and choose at least one [pack](STATION.md) from VS Modes, Characters, Station Square, City Escape and Russian. Install version 3.0 for your platform. Everyone must enable the same gameplay packs and versions. **If the host enables Russian, every player must install and enable the same Russian pack.** If the host leaves Russian off, turn it off for that room. HD textures and desktop AI Upscale can differ. The launcher checks compatibility on join and reconnect.
+
+A one-round Station Square Party with three headless players reached the results with 70 matching checkpoints. The local relay and all clients ran on one Mac, with Windows under Wine and Linux in Docker. Crossplay on separate physical devices still needs testing.
+
 ## Join from Android (beta)
 
-Use the ARM64 crossplay build and the same USA game revision on both devices. A desktop player creates a fresh Versus room on a protocol 6 relay. Ask the host for the relay address and six-character code.
+Use the ARM64 crossplay build and any [supported disc](#choose-a-disc). A desktop player creates a fresh Versus room on a protocol 6 relay. Ask the host for the relay address and six-character code.
+
+A four-player Station Square match passed with Android ARM64 on an emulator, Windows under Wine, Linux in Docker and macOS. All 72 checkpoints matched in one round on a single host. Physical-device testing is still pending. For a modded room, match the host's gameplay and translation packs before joining. The first launch with mods or online play can take longer while Android prepares the compatibility cache. AI Upscale is available on desktop only.
 
 1. Select your game image on Android. If the launcher needs to prepare it, let preparation finish.
 2. Tap **Online Versus · Join Room**. Enter the code, a unique nickname and the relay address. For a trusted LAN, use the host's private IPv4 address, for example `ws://192.168.1.25:27888`. For internet play, use `wss://`. A desktop invite like `CODE@tunnel-name` uses the address `wss://tunnel-name.trycloudflare.com` and the code before the @ sign.
@@ -16,8 +40,8 @@ Android joins new games only. It uses a temporary save. If disconnected, leave a
 
 ## Before you play on desktop
 
-1. Use a desktop build with **Online** support (USA-5.0, relay protocol 6) and the same USA disc revision on every computer. Each player needs their own game image.
-2. Open the launcher. If you run the launcher from source, see [Source setup](#source-setup).
+1. Use a desktop build with **Online** support and a protocol 6 relay. All supported disc regions use the same online client tag, `USA-5.0`.
+2. Open the launcher. In the macOS workspace app, choose **Online → Open Online Lobby**. If you run the launcher from source, see [Source setup](#source-setup).
 3. On the **Game** tab, click **Browse…**, select your disc image and click **Prepare image**. Wait for preparation to finish. Skip this step if the image is already prepared.
 4. Open **Online** and enter a nickname of 1–16 characters. Choose a different name from everyone else in the room. Capitalization alone does not distinguish names.
 
@@ -39,7 +63,7 @@ Choose how your group will connect before clicking **Create Room**. A room code 
 
 ### Over the internet
 
-1. Select **Custom server or LAN** if shown and enter the operator's `wss://` address.
+1. If your launcher already points to an active shared server, leave **Custom server or LAN** unchecked. For a private server, select that option if shown and enter the operator's `wss://` address.
 2. Click **Create Room**.
 3. On a temporary Cloudflare server, click **Copy Invite** and send the full invite privately to your friends. Use **Copy Code** if everyone already has the same server selected. For a custom server, send the exact server address along with the code.
 
@@ -89,6 +113,8 @@ Only the local controller's hand is displayed. The relay never receives card fac
 
 ## Connection and recovery
 
+Desktop clients allow three minutes for the initial disc boot. Once play begins, the normal stall timeout is 60 seconds. Restoring a saved game or resynchronizing can take longer.
+
 On the board, each online player's nickname and round-trip time to the server appear above their portrait. The server updates these readings about every two seconds. Green means under 100 ms, amber means 100–179 ms and red means 180 ms or more. An ellipsis means the first reading is pending. Built-in CPU opponents have no network badge.
 
 Brief notices at the top of the game window announce disconnects, CPU takeovers and returns. **CPU** marks a disconnected player's seat. **Syncing** and **Next turn** indicate that the player is reconnecting or waiting for control. If play pauses while waiting for input, the launcher also shows the room status in a floating window. Use windowed mode if your system hides floating windows in fullscreen.
@@ -108,101 +134,54 @@ Live reconnection requires a running launcher and relay. Closing the launcher di
 | Symptom | What to check |
 | --- | --- |
 | The room cannot be found | Confirm the server address and code with the host. If the tunnel restarted, ask for a fresh invite. A full room or a match in progress cannot accept new players. |
-| A new temporary server is unreachable | Allow a few minutes for the address to become reachable. Check that the relay and tunnel are both running. |
+| A new temporary server is unreachable | Allow a few minutes for the address to become reachable. Check that the server Mac is awake and the tunnel window is still open. |
 | A LAN guest cannot connect | Use the host's displayed LAN address. On the guest computer, `127.0.0.1` points back to the guest. Confirm the host enabled LAN hosting before creating the room. |
 | Ready fails or Start Match stays disabled | Check **Game → Prepare image** on each computer. Wait for every ping, then check readiness again after any roster change. Only the host can start. |
 | The game slows down or stalls | Each computer waits for inputs from all players. The buffer adapts to timing changes, but a stalled connection can pause the group. Check each player's connection. |
-| Incompatible game or protocol | Update the launcher, native game and relay together. The lobby compares online compatibility tags. Check disc revisions separately. |
+| Only local play is available | Check free space and run **Prepare image** again. The original regional game remains available without the compatibility cache. |
+| Incompatible game or protocol | Update the launcher, native game and relay together. Verify the supported disc revision and match the host's pack versions. |
 | Recovery fails | Return to the lobby, check builds and disc revisions and start a new match. Create a new room if the previous server closed. |
 
 ## Run a server
 
-**Online Versus is a beta.** Use a trusted group. The relay has no accounts, moderation or built-in TLS. A code is a temporary invitation, not an identity check. Do not expose the plain WebSocket port to the internet. Use the same build, protocol 6 and USA-5.0 on every device. A game image is only required by players.
+This section is for operators with the server source files. Guests only need the online game build. The room host and server operator can be different people.
 
-| Scenario | Host | Address for guests |
-| --- | --- | --- |
-| Two clients on one computer | Built-in relay, LAN unchecked | `ws://127.0.0.1:27888` |
-| Home network | Built-in LAN mode or standalone LAN relay | `ws://192.168.1.25:27888` (replace the IP) |
-| One evening online | Local relay plus Quick Tunnel | `wss://<random>.trycloudflare.com` |
-| Persistent hostname at home | Local relay plus named tunnel | `wss://play.example.com` |
-| VPS | Relay plus Caddy or a named tunnel | `wss://play.example.com` |
+### Temporary internet session on macOS
 
-Run commands from the extracted **OnlineServer** directory or the repository root. Start **one** relay per port. Choose Python or Docker, then add a tunnel or reverse proxy for internet access. No game build, GPU or disc is needed to host. Rooms live in memory. Restarting the process disconnects players and clears rooms. Coordinate updates between matches.
+Use this option if your workspace includes both server command files and `launcher/temporary_server.py`. Install the [launcher dependencies](#source-setup) and make sure `cloudflared` is on your PATH.
 
-### Python on macOS, Linux or Windows
+1. Open `Start Online Server.command` in Finder. Wait for `Shuffle relay ready`. The new address may take a few minutes to resolve.
+2. Open or reopen the local online lobby. The launcher reads the temporary address from `launcher/assets/temporary-server.txt`. Create a room and use **Copy Invite**.
+3. Keep the Mac awake and the terminal window open. The same server can host multiple rooms during the session.
+4. After everyone finishes, open `Stop Online Server.command` or press **Control-C** in the server terminal. This ends all rooms on that server.
 
-Install Python 3.11 or 3.12 with venv. On Debian install `python3-venv` if missing. The standalone relay requires only PyQt6 with Qt WebSockets and runs without a desktop session.
+Each restart creates a new tunnel address. Reopen the lobby, create a new room and send a fresh invite. Keep the generated address file out of release builds and version control.
+
+### Standalone relay
+
+With PyQt6 installed, run this from the project root on the server machine.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r server/requirements.txt
-.venv/bin/python launcher/relay.py --bind 127.0.0.1 --port 27888
+python3 launcher/relay.py --bind 127.0.0.1 --port 27888
 ```
 
-On Windows use PowerShell in the same folder.
+This command listens on loopback only. For internet play, configure a TLS reverse proxy on the same machine to forward WebSocket upgrades to `127.0.0.1:27888`. Give all players the same public `wss://` address. Each player enters it under **Custom server or LAN** before creating or joining a room.
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r server/requirements.txt
-.\.venv\Scripts\python.exe launcher\relay.py --bind 127.0.0.1 --port 27888
-```
-
-Wait for **Listening on**. Keep this terminal open. Stop with Ctrl+C. For LAN only, replace 127.0.0.1 with the host's private IPv4 address and allow inbound TCP 27888 only from your subnet. Every client, including the host, uses that private address with LAN hosting unchecked. Avoid guest Wi-Fi isolation. A phone's localhost points to the phone.
+The relay uses Qt WebSockets and keeps rooms in memory. Restarting it clears all rooms. There are no accounts or public matchmaking. The earlier Flask-SocketIO prototype uses a different protocol.
 
 ### Docker Compose
 
-Install Docker Engine with Compose v2 or Docker Desktop. The build context is the parent of the server folder. Keep the launcher and server folders together.
+With Docker Compose installed, run the following from the project root.
 
 ```sh
-docker compose -f server/compose.yaml config
 docker compose -f server/compose.yaml up -d --build
 docker compose -f server/compose.yaml ps
 docker compose -f server/compose.yaml logs --tail 50
 ```
 
-The container runs as an unprivileged user with a read-only filesystem. The default mapping binds only host loopback. Wait for healthy status. For a trusted LAN change only the host IP in `127.0.0.1:27888:27888` to the host LAN IP and run up again. Review [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) before changing firewall rules. To stop, run `docker compose -f server/compose.yaml down`. To upgrade, replace the server sources and run up with --build again.
+The container runs the relay only. It needs no game image or launcher assets. Compose publishes the port on host loopback only. Use the same TLS proxy setup as for the standalone relay. Choose either Compose or the standalone process on port 27888.
 
-### Temporary Cloudflare Tunnel
-
-Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/) on the relay host. Keep the Python process or Compose service listening on loopback. In a second terminal run
-
-```sh
-cloudflared tunnel --url http://127.0.0.1:27888
-```
-
-Copy the generated https hostname and change the scheme to wss. For example, enter `wss://sample-name.trycloudflare.com` on all devices, leave LAN hosting off, then create the room. Keep both services running. No router port forwarding is required. Stop the tunnel with Ctrl+C. The next launch gets a different name. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) are temporary and can conflict with an existing cloudflared configuration. Use a named tunnel for repeat sessions.
-
-### Named Cloudflare Tunnel
-
-Use a domain managed in Cloudflare. Follow [Create a remotely managed tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) to create a cloudflared connector. Run the provided service installation command on the relay machine and keep its token private. Add a published application route for `play.example.com` with service type HTTP and URL `127.0.0.1:27888`. Run the connector on the host when using the default Compose mapping. A separate container has its own loopback. Confirm the connector is healthy and WebSockets are enabled. Browser login pages and interactive challenges block the game client. Use `wss://play.example.com` and test from outside your LAN.
-
-### VPS with Docker and Caddy
-
-Use a supported Linux server with SSH access. Follow the [Docker installation guide](https://docs.docker.com/engine/install/) and [Caddy installation guide](https://caddyserver.com/docs/install). Copy the extracted OnlineServer directory to the VPS. Run the Compose steps above unchanged. Set a DNS A record for your hostname to the VPS and publish AAAA only if IPv6 works. Allow incoming TCP 80 and 443, retain your SSH access and leave 27888 private. Use a named tunnel instead if inbound ports are unavailable.
-
-Add this site to the host Caddyfile, preserving existing sites and replacing the example name.
-
-```caddyfile
-play.example.com {
-    reverse_proxy 127.0.0.1:27888
-}
-```
-
-```sh
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl enable --now caddy
-sudo systemctl reload caddy
-sudo journalctl -u caddy -n 40 --no-pager
-```
-
-[Caddy](https://caddyserver.com/docs/quick-starts/reverse-proxy) obtains TLS certificates and proxies WebSocket upgrades. Use `wss://play.example.com` without a port or extra path. Route a room to a single relay process. Multiple independent replicas do not share room state.
-
-### Verify the setup
-
-1. Confirm the relay listener or container health. A blank browser page is not a WebSocket test.
-2. On desktop create a room using the advertised address. Join from another network using that same address and code. Check both names, seat numbers and live ping, then ready up and start.
-3. For connection refused check the process, IP, binding and firewall. For a 502 check that the proxy can reach the loopback port. For TLS failures check DNS, the hostname, certificate and system clock. For a failed handshake check WebSocket support and remove redirects on this hostname.
-4. If play stalls, check each client's frame rate and network stability. The slowest client can hold up the group. Record the platform, release, relay version and failing frame when reporting a mismatch. Remove codes, tokens and addresses from logs.
+After the last match, stop the service with `docker compose -f server/compose.yaml down`. Restarting or replacing the container discards active rooms.
 
 ## Source setup
 
@@ -221,4 +200,10 @@ Run the lobby tests from the project root in a POSIX shell.
 QT_QPA_PLATFORM=offscreen python3 -B -m unittest launcher.test_online
 ```
 
-The optional native integration check needs the local USA disc image and a graphical session. Set `ONLINE_GAME` to the absolute path of the newly built executable and `ONLINE_PREVIEW` to a fresh writable directory for both clients' captures. The offscreen setting applies only to the launcher. The game opens actual windows.
+The optional native integration check needs the local USA disc image and a graphical session. Set `ONLINE_GAME` to the absolute path of the newly built executable and `ONLINE_PREVIEW` to a fresh writable directory for both clients' captures. Set `ONLINE_DISC` to your USA image. The test uses an isolated profile. Set `ONLINE_HIDDEN=1` for hidden game windows or `ONLINE_TIMEOUT` in seconds on busy hosts. The default timeout is 95 seconds. Run the native check separately from the lobby tests.
+
+```sh
+QT_QPA_PLATFORM=offscreen ONLINE_HIDDEN=1 ONLINE_PREVIEW="$(mktemp -d)" \
+  ONLINE_GAME="$PWD/build/game/sonic-shuffle-recomp" ONLINE_DISC="/path/USA.chd" \
+  python3 -B -m unittest launcher.test_online.OnlineTest.test_native
+```

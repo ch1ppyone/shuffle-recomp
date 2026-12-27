@@ -1,0 +1,77 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Sonic Shuffle Recompiled",
+  "repo": "ch1ppyone/shuffle-recomp",
+  "inputs": [{
+    "id": "game",
+    "role": "game",
+    "label": "Sonic Shuffle · USA, Europe or Japan",
+    "help": "USA MK-51060 V1.000, Europe MK-5106050 V1.000 or Japan HDR-0125 V1.001. Keep tracks beside a GDI or CUE. ZIP archives must contain one GDI and its tracks.",
+    "formats": [{"type": "file", "extensions": ["chd", "gdi", "cue", "cdi", "zip"]}]
+  }],
+  "start": {
+    "program": ["Sonic Shuffle Recompiled.app", "SonicShuffleLauncher.exe", "SonicShuffleLauncher"],
+    "opens": "launcher"
+  },
+  "config": [{
+    "format": "json",
+    "file": [{"path": "{data}/launcher.json"}],
+    "game_path": "disc"
+  }],
+  "settings": [
+    {
+      "id": "aspect", "label": "Aspect ratio",
+      "defaults": {"aspect": "\"16:9\""},
+      "choices": [
+        {"label": "4:3", "set": {"aspect": "\"4:3\""}},
+        {"label": "16:9", "set": {"aspect": "\"16:9\""}},
+        {"label": "16:10", "set": {"aspect": "\"16:10\""}},
+        {"label": "21:9", "set": {"aspect": "\"21:9\""}}
+      ]
+    },
+    {
+      "id": "fullscreen", "label": "Display mode",
+      "defaults": {"fullscreen": "false"},
+      "choices": [
+        {"label": "Windowed", "set": {"fullscreen": "false"}},
+        {"label": "Fullscreen", "set": {"fullscreen": "true"}}
+      ]
+    },
+    {
+      "id": "msaa", "label": "Anti-aliasing",
+      "defaults": {"msaa": "4"},
+      "choices": [
+        {"label": "Off", "set": {"msaa": "1"}},
+        {"label": "2× MSAA", "set": {"msaa": "2"}},
+        {"label": "4× MSAA", "set": {"msaa": "4"}}
+      ]
+    },
+    {
+      "id": "interpolation", "label": "Frame interpolation",
+      "defaults": {"interpolation": "\"smooth60\""},
+      "choices": [
+        {"label": "Off", "set": {"interpolation": "\"off\""}},
+        {"label": "Auto", "set": {"interpolation": "\"auto\""}},
+        {"label": "60 FPS", "set": {"interpolation": "\"smooth60\""}}
+      ]
+    },
+    {
+      "id": "volume", "label": "Master volume",
+      "defaults": {"volume": "100"},
+      "slider": {"key": "volume", "min": 0, "max": 100, "step": 1}
+    },
+    {
+      "id": "slot", "label": "Save slot",
+      "defaults": {"slot": "1"},
+      "choices": [
+        {"label": "File 1", "set": {"slot": "1"}},
+        {"label": "File 2", "set": {"slot": "2"}},
+        {"label": "File 3", "set": {"slot": "3"}}
+      ]
+    }
+  ],
+  "saves": ["{data}/Saves", "{data}/StationSquare", "{data}/OnlineSaves"],
+  "folders": {"mods": [{"path": "{data}/Packs"}]},
+  "actions": [{"id": "mods", "label": "Open Mods Folder", "open": "mods"}]
+}

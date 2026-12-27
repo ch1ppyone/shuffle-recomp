@@ -381,8 +381,8 @@ bool Presenter::draw_view(VkCommandBuffer cmd, VkImageView view, std::uint32_t w
     return draw_set(cmd, ext_set_, width, height, target);
 }
 
-bool Presenter::draw_set(VkCommandBuffer cmd, VkDescriptorSet set, std::uint32_t width_,
-                         std::uint32_t height_, VkExtent2D target) {
+bool Presenter::draw_set(VkCommandBuffer cmd, VkDescriptorSet set, std::uint32_t width,
+                         std::uint32_t height, VkExtent2D target) {
     if (!pipeline_ || target.width == 0 || target.height == 0)
         return false;
     // Fit the guest's aspect ratio inside the window: shrink whichever axis has room to spare
@@ -392,7 +392,7 @@ bool Presenter::draw_set(VkCommandBuffer cmd, VkDescriptorSet set, std::uint32_t
     const auto& opts = overlay_layer ? layer_opts : present_options();
     const float image_aspect = opts.display_aspect > 0.0f
                                    ? opts.display_aspect
-                                   : static_cast<float>(width_) / static_cast<float>(height_);
+                                   : static_cast<float>(width) / static_cast<float>(height);
     const float target_aspect =
         static_cast<float>(target.width) / static_cast<float>(target.height);
     const bool edgeAA = [] {
@@ -425,12 +425,12 @@ bool Presenter::draw_set(VkCommandBuffer cmd, VkDescriptorSet set, std::uint32_t
     // they are not the same thing.
     const float drawn_w = static_cast<float>(target.width) * push.scale[0];
     const float drawn_h = static_cast<float>(target.height) * push.scale[1];
-    push.texel[0] = 1.0f / static_cast<float>(width_);
-    push.texel[1] = 1.0f / static_cast<float>(height_);
+    push.texel[0] = 1.0f / static_cast<float>(width);
+    push.texel[1] = 1.0f / static_cast<float>(height);
     if (drawn_w > 0.0f)
-        push.taps[0] = static_cast<float>(width_) / drawn_w;
+        push.taps[0] = static_cast<float>(width) / drawn_w;
     if (drawn_h > 0.0f)
-        push.taps[1] = static_cast<float>(height_) / drawn_h;
+        push.taps[1] = static_cast<float>(height) / drawn_h;
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);

@@ -2,6 +2,7 @@
 #include "dream/render/vk/texture_cache.h"
 
 #include "dream/render/png.h"
+#include "dream/render/shuffle_labels.h"
 #include "dream/render/shuffle_logo.h"
 #include "dream/render/shuffle_dialog.h"
 #include "dream/render/shuffle_prompts.h"
@@ -393,6 +394,7 @@ VkDescriptorSet TextureCache::get(VkCommandBuffer cmd, std::uint32_t tcw, std::u
     std::uint64_t hash = 0;
     bool hashed = false;
     const png::Image* replacement = tcw == shuffle::logo::replacement ? shuffle::logo::image() :
+                                    tcw == shuffle::labels ? shuffle::atlas() :
                                     tcw == shuffle::prompts::atlas_key ? shuffle::prompts::atlas() :
                                     tcw == shuffle::dialog ? shuffle::dialog_atlas() : nullptr;
     e.host_atlas = replacement != nullptr;

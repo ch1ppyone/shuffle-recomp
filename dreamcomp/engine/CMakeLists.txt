@@ -40,9 +40,8 @@ function(dream_add_libchdr)
   # libchdr declares cmake_minimum_required(3.10), under which option() ignores a normal variable
   # of the same name (CMP0077 OLD). Force NEW so the settings below actually apply.
   set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
-  # Only the host tooling (dcdisc, through ctypes) needs the shared library. Windows and Android
-  # ports link chdr-static, and building the vendored codecs as DLLs/.so there buys nothing.
-  if(NOT WIN32 AND NOT ANDROID)
+  # Desktop disc tools load libchdr via ctypes, including on Windows.
+  if(NOT ANDROID)
     set(BUILD_SHARED_LIBS ON)
   endif()
   set(CHDR_WANT_TESTS OFF)

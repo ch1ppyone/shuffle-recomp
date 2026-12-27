@@ -8,6 +8,7 @@
 #include <memory>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace shuffle_files {
 using namespace dream::render;
@@ -139,31 +140,52 @@ struct Picker {
     }
 
     void draw(Frame& f, bool create) const {
+#ifdef SS_RU_RUNTIME
+        const bool ru = shuffle_ru::root && ru_pack::dialog_atlas();
+#else
+        constexpr bool ru = false;
+#endif
         const float span = 168.f;
         float z=.001f;
         auto rect=[&](float x,float y,float w,float h,unsigned color,unsigned tex=0,
                       float u=0,float v=0,float du=0,float dv=0) {
             const auto start=static_cast<unsigned>(f.vertices.size());
-            for(int i=0;i<4;i++) f.vertices.push_back({x+(i/2)*w,y+(i%2)*h,z,
-                                                       u+(i/2)*du,v+(i%2)*dv,color});
+            for (float dx : {0.f, 1.f}) for (float dy : {0.f, 1.f})
+                f.vertices.push_back({x+dx*w, y+dy*h, z, u+dx*du, v+dy*dv, color});
             f.lists[2].push_back({start,4,tex?0x8282000au:0x82820002u,0xc8000000u,
                 tex==0x500a7184 ? 0x949024f6u : tex?0x949024edu:0x949024edu,tex});
             ++f.strips;
             z+=.00001f;
         };
-        auto text=[&](const std::string& line,float x,float y,float size,unsigned color,bool center) {
-            float advance=size*.53f;
-            if(center) x-=advance*line.size()*.5f;
-            for(unsigned char c:line) {
+        auto text=[&](std::u32string_view line,float x,float y,float size,unsigned color,bool center) {
+            float advance=size*(ru ? .59f : .53f);
+            if(center) x-=advance*float(line.size())*.5f;
+            // Same order as dialog-font.png. Retain the guest's original
+            // English prompts for prepare() to recognise the picker state.
+            constexpr std::u32string_view alphabet=U"АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+                                                   U"абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+            static_assert(alphabet.size()==66);
+            for(char32_t ch:line) {
+                const auto i=alphabet.find(ch);
+                const unsigned c=ch<128 ? unsigned(ch) : i==alphabet.npos ? '?' : 128+unsigned(i);
                 if(c!=' ') rect(x,y,size,size,color,shuffle::dialog,
-                    (c%16*128+16)/2048.f,(c/16*128+16)/2048.f,96/2048.f,96/2048.f);
-                x+=center ? advance : size*(std::strchr("ilrtf.",c) ? .31f : c==' ' ? .43f : .52f);
+                    float(c%16*128+16)/2048.f,float(c/16*128+16)/2048.f,96/2048.f,96/2048.f);
+#ifdef SS_RU_RUNTIME
+                if(c>=128 && !center) {
+                    x+=size*float(shuffle_ru::width(681+c-128,11)+1)/24.f;
+                    continue;
+                }
+#endif
+                x+=center ? advance : size*(std::strchr("ilrtf.",int(c)) ? .31f : c==' ' ? .43f : .52f);
             }
+        };
+        auto file=[&](int i) {
+            return std::u32string(ru ? U"ФАЙЛ " : U"FILE ")+char32_t(U'1'+i);
         };
         // Slice the original arch above the baked port labels. Repeat its
         // plain yellow centre and join the three columns with the original lip.
         for(int i=0;i<3;++i) {
-            float x=320+(i-1)*span;
+            float x=320+float(i-1)*span;
             rect(x-64,128,128,108,0xffffffff,0x500a7184,0,0,.25f,108/512.f);
             rect(x-64,236,128,188,0xffffffff,0x500a7184,0,94/512.f,.25f,10/512.f);
         }
@@ -172,9 +194,9 @@ struct Picker {
         rect(88,467,464,3,0xffd87100);
         for(int i=0;i<3;++i) {
             const bool focus = i==selected;
-            float x=320+(i-1)*span, y=227+(focus?5*std::sin(ticks*.065f):0);
+            float x=320+float(i-1)*span, y=227+(focus?5*std::sin(float(ticks)*.065f):0);
             float scale=focus?1.18f:.91f;
-            float angle=focus?.11f*std::sin(ticks*.046f):-.08f;
+            float angle=focus?.11f*std::sin(float(ticks)*.046f):-.08f;
             float cs=std::cos(angle)*scale, sn=std::sin(angle)*scale;
             auto sheet=[&](float l,float t,float w,float h,unsigned color) {
                 rect(l,t,w,h,color);
@@ -187,7 +209,7 @@ struct Picker {
             constexpr unsigned ink=0xff55270e;
             sheet(-30,-37,74,92,0xffcd6e0a);
             for(int n=2;n>=0;--n) {
-                float dx=n*3.f,dy=n*3.f;
+                const float dx=float(n)*3.f,dy=dx;
                 sheet(-37+dx,-47+dy,70,90,ink);
                 sheet(-35+dx,-45+dy,66,86,n?0xffffda8b:0xfffff4d0);
             }
@@ -207,7 +229,7 @@ struct Picker {
                         auto* v=f.vertices.data()+f.vertices.size()-4;
                         for(int k=0;k<4;k++) {
                             int m=j+(k==2);
-                            float a=m*.62831853f-1.57079633f;
+                            float a=float(m)*.62831853f-1.57079633f;
                             float d=(k==0||k==3)?0:r*(m%2?.48f:1.f);
                             float px=d*std::cos(a),py=13+d*std::sin(a);
                             v[k].x=x+px*cs-py*sn; v[k].y=y+px*sn+py*cs;
@@ -219,14 +241,19 @@ struct Picker {
                 sheet(-2,2,5,23,0xff83a0cc);
             }
             rect(x-49,307,98,36,focus?0xff11307c:0xff934500);
-            text("FILE "+std::to_string(i+1),x,312,22,0xffffffff,true);
-            text(used[i]?"SAVED":"NEW",x,363,20,0xff502309,true);
+            text(file(i),x,312,22,0xffffffff,true);
+            text(used[i] ? (ru ? U"СОХРАНЕНО" : U"SAVED") : (ru ? U"НОВЫЙ" : U"NEW"),
+                 x,ru ? 364 : 363,ru ? 18 : 20,0xff502309,true);
         }
-        text(failed?"UNABLE TO OPEN FILE":"FILE "+std::to_string(selected+1),320,431,26,0xff633005,true);
+        text(failed ? (ru ? U"НЕ УДАЛОСЬ ОТКРЫТЬ ФАЙЛ" : U"UNABLE TO OPEN FILE") : file(selected),
+             320,431,26,0xff633005,true);
         if(picking || create) {
             z=.31f;
-            text(picking?"Select a save file.":"Save to this file?",151,40,24,0xffffffff,false);
-            if(picking) text(failed?"Choose another file.":"Use left or right to choose.",151,67,24,0xffffffff,false);
+            text(picking ? (ru ? U"Выберите файл сохранения." : U"Select a save file.")
+                         : (ru ? U"Сохранить в этот файл?" : U"Save to this file?"),151,40,24,0xffffffff,false);
+            if(picking) text(failed ? (ru ? U"Выберите другой файл." : U"Choose another file.")
+                                    : (ru ? U"Нажимайте влево или вправо." : U"Use left or right to choose."),
+                             151,67,24,0xffffffff,false);
             f.max_z=std::max(f.max_z,z);
         }
     }

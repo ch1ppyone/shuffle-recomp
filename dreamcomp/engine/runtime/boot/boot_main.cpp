@@ -16,9 +16,17 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
 #include <jni.h>
+#include <utility>
 #endif
+#endif
+#ifdef SS_EU_LANGUAGE
+#include "eu_textures.h"
+#endif
+#ifdef SS_NTSC_LANGUAGE
+#include "ntsc_language.h"
 #endif
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <functional>
@@ -42,6 +50,7 @@
 #include "dream/runtime/aica/aica.h"
 #include "dream/runtime/aica/rtc.h"
 #include "dream/runtime/gdrom/disc.h"
+#include "dream/runtime/gdrom/mod_disc.h"
 #include "dream/runtime/sha1.h"
 #include "dream/runtime/host_ext.h"
 #include "dream/runtime/hle/bios.h"
@@ -70,6 +79,7 @@
 #include "dreamcomp/frontend.h"
 #endif
 #include "dream/render/background.h"
+#include "dream/render/shuffle_labels.h"
 #include "dream/render/shuffle_logo.h"
 #include "dream/render/shuffle_dialog.h"
 #include "shuffle_files.h"
@@ -290,7 +300,7 @@ struct Pacing {
             return;
         std::vector<float> v = intervals_ms;
         std::sort(v.begin(), v.end());
-        auto pct = [&](double q) { return v[static_cast<std::size_t>(q * (v.size() - 1))]; };
+        auto pct = [&](double q) { return v[static_cast<std::size_t>(q * double(v.size() - 1))]; };
         std::size_t late = 0, very_late = 0;
         double sum = 0;
         for (float x : intervals_ms) {
@@ -312,7 +322,7 @@ struct Pacing {
             std::printf("pacing: input age at present (pads read -> frame presented): mean %.2f ms, "
                         "p50 %.2f p95 %.2f max %.1f ms\n",
                         asum / static_cast<double>(a.size()), a[a.size() / 2],
-                        a[static_cast<std::size_t>(0.95 * (a.size() - 1))], a.back());
+                        a[static_cast<std::size_t>(0.95 * double(a.size() - 1))], a.back());
         }
         if (!late_frames.empty()) {
             std::printf("pacing: late frames (guest frame: ms, textures decoded, pipelines made, "
@@ -456,7 +466,7 @@ struct ShuffleLayout {
                 slice(width-end,width,0,height,width-end+spread,width+spread);
             } else {
                 for (int n=0;n<4;++n) {
-                    const float x=n*128, dx=(n-1.5f)*extra;
+                    const float x=float(n*128), dx=(float(n)-1.5f)*extra;
                     slice(x,x+128,0,302,x+dx,x+128+dx);
                     // Continue the horizontal lip across the transparent gap.
                     if (n<3) slice(128,129,292,302,x+128+dx,x+128+dx+extra);
@@ -592,8 +602,84 @@ struct ShuffleLayout {
     }
 };
 
+// The sprite writer addresses letters rather than strings. Decode consecutive
+// cells only within one draw list, leaving the numeric part of a score intact.
+static void russian_labels(dream::render::Frame& frame) {
+    using namespace dream::render::shuffle;
+    const auto* font = atlas();
+    if (!font) return;
+    static const auto widths = [font] {
+        std::array<int,32> result{};
+        for (unsigned y=0;y<font->height;++y)
+            for (unsigned x=0;x<font->width;++x)
+                if (font->pixels[y*font->width+x]>>24)
+                    result[y/64] = std::max(result[y/64],int(x)+4);
+        return result;
+    }();
+    for (auto& list : frame.lists) {
+        auto letter = [&](size_t i) -> char {
+            const auto& p = list[i];
+            if (p.tcw != moji || p.count != 4) return 0;
+            auto* v = frame.vertices.data()+p.first;
+            int x=int((v[0].u+v[1].u+v[2].u+v[3].u)*2);
+            int y=int((v[0].v+v[1].v+v[2].v+v[3].v)*2);
+            if (unsigned(x)>7 || unsigned(y)>7) return 0;
+            return "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!?"[y*8+x];
+        };
+        for (size_t i=0;i<list.size();++i) {
+            const char first = letter(i);
+            if (!first) continue;
+            for (size_t n=0;n<std::size(words);++n) {
+                const auto word=words[n].source;
+                if (word.front()!=first || i+word.size()>list.size()) continue;
+                size_t k=1;
+                while (k<word.size() && letter(i+k)==word[k]) ++k;
+                if (k!=word.size()) continue;
+                const auto row = n;
+                auto& p=list[i];
+                auto* v=frame.vertices.data()+p.first;
+                float l=v->x,r=l,t=v->y,b=t;
+                for (size_t j=0;j<k;++j) {
+                    auto* q=frame.vertices.data()+list[i+j].first;
+                    for (int a=0;a<4;++a) {
+                        l=std::min(l,q[a].x); r=std::max(r,q[a].x);
+                        t=std::min(t,q[a].y); b=std::max(b,q[a].y);
+                    }
+                }
+                const float cx=(l+r)/2, cy=(t+b)/2;
+                const float label_width = static_cast<float>(widths[row]);
+                const float h=b-t, w=std::min(r-l,h*label_width/64.f);
+                // Short labels share a line with a colon, score or button.
+                const float anchor = word=="Space" ? r-w/2 :
+                    (word=="PrecioustoneLocation" || word=="LookAcrossTheMap" ? l+w/2 : cx);
+                // Keep all four vertices of each original sprite, including
+                // the separate shadow pass. Slice the label without overlap.
+                for (size_t j=0;j<k;++j) {
+                    auto& poly=list[i+j];
+                    poly.tcw=labels;
+                    auto* q=frame.vertices.data()+poly.first;
+                    const float mx=(q[0].x+q[1].x+q[2].x+q[3].x)/4;
+                    const float my=(q[0].y+q[1].y+q[2].y+q[3].y)/4;
+                    for (int a=0;a<4;++a) {
+                        const float u=(float(j)+float(q[a].x>mx))/float(k), y=float(q[a].y>my);
+                        q[a].x=anchor+(u-.5f)*w;
+                        q[a].y=cy+(y-.5f)*h;
+                        q[a].u=u*label_width/2048.f;
+                        q[a].v=(float(row*64+1)+y*62)/2048.f;
+                    }
+                }
+                i+=k-1;
+                break;
+            }
+        }
+    }
+}
+
 struct Live {
     Live(dream::mem::DcMemory& memory, const dream::pvr::Core& pvr) : memory_(memory), pvr_(pvr) {}
+#ifdef SS_EU_LANGUAGE
+    eu_ru::Textures language_textures;
+#endif
     Pacing pacing;
 
     // `scale` multiplies the resolution the geometry is drawn at. The frame is resampled back to
@@ -603,7 +689,7 @@ struct Live {
     // changes at run time).
     void target_size(float render_aspect, std::uint32_t& w, std::uint32_t& h) const {
         h = target_height ? target_height : kGuestHeight * scale_;
-        w = static_cast<std::uint32_t>(h * (render_aspect > 0 ? render_aspect : 4.f/3.f) + .5f);
+        w = static_cast<std::uint32_t>(float(h) * (render_aspect > 0 ? render_aspect : 4.f/3.f) + .5f);
     }
 
     // Rebuilds the render target(s) at a new shape (dreamcomp; Expanded aspect follows the
@@ -822,6 +908,7 @@ struct Live {
         }
         title_logo.apply(decoder.frame(), layout.mainMenu);
         dream::render::shuffle::prompts::apply(decoder.frame(), window.prompt_device(), window.bindings());
+        russian_labels(decoder.frame());
         files.prepare(decoder.frame(),layout.memoryCards,memory_.ram());
         if (quick_scene) for(auto& list:decoder.frame().lists) std::erase_if(list, [](const auto& p) {
             return p.pcw==0xa28c0009 && p.tcw==0x40060000 && p.tsp==0x949004e4;
@@ -838,6 +925,9 @@ struct Live {
         // Palette memory is re-read every render but only invalidates the cache when it has
         // actually changed, which is rare; dropping it every frame would decode every texture
         // every frame.
+#ifdef SS_EU_LANGUAGE
+        language_textures.sync(renderer.textures());
+#endif
         renderer.textures().begin_frame();  // LRU eviction between renders (dreamcomp)
         // Textures the guest has overwritten since the last render are decoded again (dreamcomp;
         // Flycast write-protects texture pages for the same reason). DREAM_NO_VRAM_INVALIDATE=1
@@ -1583,7 +1673,7 @@ struct Live {
         const auto size = window.extent();
         const float scale = std::min(float(size.height)/480.f,float(size.width)/640.f);
         const float w = scale*hand->width/3;
-        const VkViewport area{(size.width-w)/2, size.height/2.f+80*scale,w,w*.3f,0,1};
+        const VkViewport area{(float(size.width)-w)/2, float(size.height)/2.f+80*scale,w,w*.3f,0,1};
         vkCmdSetViewport(cmd,0,1,&area);
         card_presenter.draw(cmd,size);
     }
@@ -2089,6 +2179,8 @@ void usage(const char* argv0, std::FILE* out) {
         "                         [disc] sha1_1st_read.\n"
         "  --save-file FILE       Sonic Shuffle PC save slot (.sav)\n"
         "  --vmu FILE             a 128 KB memory-card image; writes are saved back to it.\n"
+        "  --mod DIR              serve DIR's files in place of the disc's (repeatable; the first\n"
+        "                         --mod providing a file wins; dreamcomp docs/MODS.md)\n"
         "  --rumble N             controller rumble strength, 0 (off) to 100 percent (default)\n"
         "  --volume N             master volume, 0 to 100 percent (default 100)\n"
         "  --soft-clip            round loud peaks off instead of the console's hard clipping\n"
@@ -2171,6 +2263,7 @@ void install_crash_handler();
 // Sleeps until `t` within a fraction of a millisecond (dreamcomp; Windows: a high-resolution
 // waitable timer, where std::this_thread::sleep_until wakes 1-3 ms late). Defined at the end.
 void precise_sleep_until(std::chrono::steady_clock::time_point t);
+#ifdef DREAM_WITH_RENDERER
 // The rate clock's sleep, kept out of line so a --profile capture can tell sleeping from working.
 #ifdef _MSC_VER
 __declspec(noinline)
@@ -2180,6 +2273,7 @@ __attribute__((noinline))
 static void pacing_sleep_until(std::chrono::steady_clock::time_point t) {
     std::this_thread::sleep_until(t);
 }
+#endif
 // Host sampling profiler (dreamcomp, --profile FILE): samples the calling thread's call stack about
 // every `interval_us` until host_profiler_stop(), which writes FILE (tools/profile.py names the
 // frames). Windows only for now; elsewhere it says so and does nothing. Defined at the end.
@@ -2233,9 +2327,10 @@ int main(int argc, char** argv) {
     // --no-create-vmu: fail rather than make a card when --vmu names nothing. For a scripted run
     // that should not be quietly writing files.
     bool no_create_vmu = false;
+    // Keep the same command line in headless builds, where display options have no consumer.
     // --screenshot-presented: capture what reached the screen rather than the game's own
     // pixels. For looking at the display path -- overlays, letterboxing, the resolve.
-    bool shot_presented = false;
+    [[maybe_unused]] bool shot_presented = false;
 #ifdef DREAM_WITH_RENDERER
     // --present-mode: vsync paces the run to the panel, which is right for playing and wrong for
     // measuring. Nothing about the guest changes either way.
@@ -2254,7 +2349,7 @@ int main(int argc, char** argv) {
     // --bindings FILE: where the controller layout is read from and written back to. Unset means
     // the host's per-user settings directory, so one layout follows the player across every title.
     std::string bindings_file;
-    bool bindings_file_set = false;
+    [[maybe_unused]] bool bindings_file_set = false;
     std::string flash_dump;           // --dump-flash FILE: write the flash out at the stop, so a
                                       // synthesised one can be compared against a reference.
     std::string flash_image;          // --flash FILE: a 128 KB console flash image. The runtime
@@ -2263,17 +2358,20 @@ int main(int argc, char** argv) {
                                       // settings out of the flash user partition may refuse to
                                       // start on a synthetic one.
     const char* disc_override = nullptr;  // --disc FILE (dreamcomp): the image, overriding [disc]
-    bool wide_view = false, smooth60 = false;
-    unsigned msaa = 1, target_height = 0;
-    bool ultrawide = false;
-    float render_aspect = 0.0f;           // --render-aspect A (dreamcomp): render target shape
+    [[maybe_unused]] bool wide_view = false, smooth60 = false;
+    [[maybe_unused]] unsigned msaa = 1, target_height = 0;
+    [[maybe_unused]] bool ultrawide = false;
+    [[maybe_unused]] float render_aspect = 0.0f;           // --render-aspect A (dreamcomp): render target shape
+    // --mod DIR (dreamcomp, repeatable): file-replacement mod roots layered over the disc
+    // (gdrom/mod_disc.h); the first root providing a file wins.
+    std::vector<std::filesystem::path> mod_roots;
     int rumble_percent = 100;  // --rumble N (dreamcomp): pad rumble strength, 0 = off
     int volume_percent = 100;  // --volume N (dreamcomp): master output level
     bool soft_clip = false;    // --soft-clip (dreamcomp): round loud peaks off instead of clipping
-    bool fullscreen = false;              // --fullscreen (dreamcomp); Alt+Enter toggles
-    bool interpolate_frames = false;      // --interpolate (dreamcomp): a blended frame between renders
-    bool interpolate_auto = false;        // --interpolate-auto: only on displays above 60 Hz
-    bool sync_display = false;            // --sync-display (dreamcomp): pace at the display's rate
+    [[maybe_unused]] bool fullscreen = false;              // --fullscreen (dreamcomp); Alt+Enter toggles
+    [[maybe_unused]] bool interpolate_frames = false;      // --interpolate (dreamcomp): a blended frame between renders
+    [[maybe_unused]] bool interpolate_auto = false;        // --interpolate-auto: only on displays above 60 Hz
+    [[maybe_unused]] bool sync_display = false;            // --sync-display (dreamcomp): pace at the display's rate
     std::string save_file;
     std::string vmu;                  // --vmu FILE: a 128 KB memory-card image in the standard
                                       // layout, as any Dreamcast tool or emulator writes. Writes
@@ -2295,17 +2393,17 @@ int main(int argc, char** argv) {
     // --window: open a window and play. Without it the run is headless exactly as before.
     // --scale N draws the geometry at N times the guest's resolution; the frame is resampled back
     // into the guest's framebuffer, so the guest never learns its screen changed size.
-    bool window_mode = false, validation = false, unthrottled = false, writeback = false,
-         hold_last = false;
+    bool window_mode = false, validation = false, unthrottled = false, writeback = false;
+    [[maybe_unused]] bool hold_last = false;
     // Scripted boot (dreamcomp): see --hide-until-frame / --unthrottled-until-frame.
-    std::uint64_t hide_until_frame = 0, unthrottle_until_frame = 0;
+    [[maybe_unused]] std::uint64_t hide_until_frame = 0, unthrottle_until_frame = 0;
     // --fps: start with the on-screen counter showing. F10 toggles it either way; this only
     // decides where it starts, so a run nobody is sitting at still records the figure.
-    bool start_with_fps = false;
+    [[maybe_unused]] bool start_with_fps = false;
     // --suggest-config FILE: the TOML this run earned, ready to paste into the game's config.
     std::string suggest_config;
     std::set<std::uint64_t> screenshot_at;  // --screenshot-at N[,N...] (list: dreamcomp)
-    std::uint64_t capture_at = 0;
+    [[maybe_unused]] std::uint64_t capture_at = 0;
     unsigned scale = 1;
     // --texture-pack DIR / --dump-textures DIR (dreamcomp): replacement packs and the dump that
     // authors them, both keyed by the content hash in render/texture_pack.h.
@@ -2400,6 +2498,8 @@ int main(int argc, char** argv) {
             flash_dump = argv[++i];
         } else if (!std::strcmp(argv[i], "--disc") && i + 1 < argc)
             disc_override = argv[++i];
+        else if (!std::strcmp(argv[i], "--mod") && i + 1 < argc)
+            mod_roots.emplace_back(argv[++i]);
         else if (!std::strcmp(argv[i], "--rumble") && i + 1 < argc)
             rumble_percent = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (!std::strcmp(argv[i], "--volume") && i + 1 < argc)
@@ -2591,6 +2691,20 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "cannot read %s\n", cfg.binary_path.string().c_str());
         return 2;
     }
+    // dreamcomp: file-replacement mods. Applied after the boot file was read and verified, so
+    // the executable always comes from the disc this build was translated from.
+    if (!mod_roots.empty()) {
+        if (!disc) {
+            std::fprintf(stderr, "--mod needs a disc image (--disc or [disc] image)\n");
+            return 2;
+        }
+        std::string mod_log;
+        disc = dream::gdrom::ModDisc::wrap(std::move(disc), mod_roots, mod_log);
+        std::printf("%s", mod_log.c_str());
+        if (!mod_log.empty() && mod_log.back() != '\n')
+            std::printf("\n");
+    }
+
     dream::System sys;
     dream::hle::Bios bios(sys);
     bios.attach_disc(disc.get());
@@ -2932,8 +3046,7 @@ int main(int argc, char** argv) {
         if (online_players && sys.spg.frames() >= 1550) {
             unsigned frame = static_cast<unsigned>(sys.spg.frames() - 1550);
             static_assert(sizeof(local_pad) == 8);
-            unsigned long long bits = 0;
-            std::memcpy(&bits, &local_pad, sizeof(bits));
+            auto bits = std::bit_cast<unsigned long long>(local_pad);
             // Fingerprint before applying this frame's input. No guest memory
             // from a remote player is ever loaded into the process.
             const bool checkpoint = frame && frame % 300 == 0;
@@ -2970,9 +3083,10 @@ int main(int argc, char** argv) {
             if (valid) env->GetLongArrayRegion(row,0,online_players+2,inputs);
             if (env->ExceptionCheck()) { env->ExceptionClear(); valid=false; }
             env->PopLocalFrame(nullptr);
-            if (!valid) throw StopRun{"Android online session ended"};
-            received = inputs[0];
-            cpu_ports = inputs[1];
+            if (!valid || !std::in_range<unsigned>(inputs[0]) || !std::in_range<unsigned>(inputs[1]))
+                throw StopRun{"Android online session ended"};
+            received = static_cast<unsigned>(inputs[0]);
+            cpu_ports = static_cast<unsigned>(inputs[1]);
 #else
             std::fprintf(stderr, "SSPAD USA-5.0 %u %llu %llu\n", frame, bits, fingerprint);
             std::fflush(stderr);
@@ -3001,7 +3115,7 @@ int main(int argc, char** argv) {
                 if (std::scanf("%llu", &bits) != 1)
                     throw StopRun{"online input interrupted"};
 #endif
-                std::memcpy(&port_pads[i]->state, &bits, sizeof(bits));
+                port_pads[i]->state = std::bit_cast<dream::maple::ControllerState>(bits);
             }
             card_hud.cpu = ((cpu_ports | ownership.waiting()) & (1u << local_port)) != 0;
             if (frame >= 400 && (cpu_ports || ownership.waiting() || watching_turn ||
@@ -3131,23 +3245,23 @@ int main(int argc, char** argv) {
         }
         auto& replacer = live->renderer.textures().replacer();
         if (!texture_pack.empty()) {
-            std::string err;
+            std::string texture_error;
             const auto t0 = std::chrono::steady_clock::now();
-            if (replacer.open_pack(texture_pack, &err))
+            if (replacer.open_pack(texture_pack, &texture_error))
                 std::printf("texture pack: %s, %zu textures (indexed in %.1f ms)\n",
                             texture_pack.c_str(), replacer.pack_size(),
                             std::chrono::duration<double, std::milli>(
                                 std::chrono::steady_clock::now() - t0)
                                 .count());
             else
-                std::fprintf(stderr, "texture pack: %s\n", err.c_str());
+                std::fprintf(stderr, "texture pack: %s\n", texture_error.c_str());
         }
         if (!dump_textures.empty()) {
-            std::string err;
-            if (replacer.set_dump_dir(dump_textures, &err))
+            std::string texture_error;
+            if (replacer.set_dump_dir(dump_textures, &texture_error))
                 std::printf("texture dump: writing new textures to %s\n", dump_textures.c_str());
             else
-                std::fprintf(stderr, "texture dump: %s\n", err.c_str());
+                std::fprintf(stderr, "texture dump: %s\n", texture_error.c_str());
         }
         // After the window, because resolving a binding's name to a code needs SDL initialised.
         live->bindings_path =
@@ -3732,6 +3846,11 @@ int main(int argc, char** argv) {
             (void)entry;
             dream::sh4::run_guest(sys.ctx, sys.memory, cfg.entry);
         }
+#ifdef SS_NTSC_LANGUAGE
+    } catch (const ntsc_language::Reload& language) {
+        stop = "language change";
+        rc = language.status;
+#endif
     } catch (const StopRun& s) {
         stop = s.why;
     } catch (const std::exception& e) {
@@ -3777,12 +3896,12 @@ int main(int argc, char** argv) {
             const auto& st = sys.sched.stat(static_cast<int>(i));
             if (!st.calls)
                 continue;
-            rows.push_back({sys.sched.name(static_cast<int>(i)), st.ns * 1e-9, st.calls});
-            accounted += st.ns * 1e-9;
+            rows.push_back({sys.sched.name(static_cast<int>(i)), double(st.ns) * 1e-9, st.calls});
+            accounted += rows.back().s;
         }
         if (g_renders) {
-            rows.push_back({"pvr render (TA list -> GPU)", g_render_ns * 1e-9, g_renders});
-            accounted += g_render_ns * 1e-9;
+            rows.push_back({"pvr render (TA list -> GPU)", double(g_render_ns) * 1e-9, g_renders});
+            accounted += rows.back().s;
         }
         std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.s > b.s; });
         std::printf("host profile (%.2f s):\n", host_s);

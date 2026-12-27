@@ -257,7 +257,14 @@ inline T guest_fadd(T a, T b) noexcept {
 
 template<class T>
 inline T guest_fsub(T a, T b) noexcept {
-    return fp_result(a - b, a, b);
+    // GCC can fold subtraction of a known negative NaN to addition of
+    // a positive NaN. Keep the operand sign even in the folded path.
+    T value = a - b;
+    if (std::isnan(value)) [[unlikely]] {
+        if (std::isnan(a)) return std::copysign(value, a);
+        if (std::isnan(b)) return std::copysign(value, b);
+    }
+    return fp_result(value, a, b);
 }
 
 template<class T>

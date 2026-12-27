@@ -74,7 +74,10 @@ bool shuffle_entry(const std::uint8_t* entry) {
 
 bool valid_shuffle_save(const ShuffleSave& save) {
     const auto* data = save.data() + 32;
-    if (!shuffle_entry(save.data()) || std::memcmp(data, "SONIC   SHUFFLE ", 16) ||
+    // The Japanese disc stores the same fixed-width VMU title in half-width katakana.
+    constexpr char japan[] = "\xbf\xc6\xaf\xb8    \xbc\xac\xaf\xcc\xd9   ";
+    if (!shuffle_entry(save.data()) ||
+        (std::memcmp(data, "SONIC   SHUFFLE ", 16) && std::memcmp(data, japan, 16)) ||
         little16(data + 64) != 1 || little16(data + 68) || little16(data + 72) != 976 ||
         little16(data + 74)) return false;
     std::uint16_t crc = 0;

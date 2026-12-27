@@ -197,8 +197,9 @@ std::unique_ptr<DxgiPresenter> DxgiPresenter::create(Context& ctx, void* hwnd, s
     d.Scaling = DXGI_SCALING_NONE;
     d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     d.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-    m.swap_flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT |
-                   (m.tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u);
+    m.swap_flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    if (m.tearing)
+        m.swap_flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
     d.Flags = m.swap_flags;
     IDXGISwapChain1* sc1 = nullptr;
     hr = factory->CreateSwapChainForHwnd(m.device, m.hwnd, &d, nullptr, nullptr, &sc1);

@@ -15,6 +15,7 @@
 
 #include "dream/render/tsp.h"
 
+#include "effect_shadow.h"
 #include "geometry_frag.h"
 #include "geometry_vert.h"
 #include "modvol_frag.h"
@@ -135,7 +136,10 @@ struct PushConstants {
     float fog_vert[4];  // FOG_COL_VERT (per-vertex fog), RGBA
     float fog_ram[4];   // FOG_COL_RAM (table fog), RGBA
     float clip[4];      // user clip mode 3: discard inside this rectangle (target pixels)
+    std::uint32_t lights[8];
+    std::uint32_t depths[4];
 };
+static_assert(sizeof(PushConstants) == 128);
 static_assert(offsetof(PushConstants, fog_vert) == 32, "push constants must match the shaders");
 
 // What identifies a texture within one frame: the control word, plus the TSP bits that carry the
@@ -151,6 +155,176 @@ constexpr std::uint64_t texture_key(const Polygon& p) {
 constexpr std::uint32_t pcw_texture(std::uint32_t p) {
     return (p >> 3) & 1u;
 }
+// The mod's 16x16 ARGB4444 ramps (runner_fx.py) move in VRAM as the roster changes.
+// Match the entire first row so ordinary guest textures cannot trigger a light by colour alone.
+enum class Effect : unsigned { None, Boots, Engine, Aura };
+
+Effect effect_material(const Polygon& p, std::span<const std::uint8_t> vram) {
+    if (!pcw_texture(p.pcw) || (p.tsp & 63) != 9 || (p.tcw >> 24) != 0x14)
+        return Effect::None;
+    const auto address = (p.tcw * 8u) & 0x7fffffu;
+    if (address + 32 > vram.size())
+        return Effect::None;
+    constexpr std::uint16_t ramps[][4] = {
+        {0xff20, 0xff60, 0xffd1, 0xfffd},
+        {0xf24f, 0xf0af, 0xf3ff, 0xffff},
+        {0xfb3f, 0xf102, 0xf306, 0xff9f},
+    };
+    for (unsigned i = 0; i < 3; ++i) {
+        unsigned j = 0;
+        for (; j < 16; ++j) {
+            const auto* t = vram.data() + address + 2 * j;
+            if ((t[0] | (t[1] << 8)) != ramps[i][j / 4])
+                break;
+        }
+        if (j == 16)
+            return static_cast<Effect>(i + 1);
+    }
+    return Effect::None;
+}
+
+constexpr unsigned kShadowBytes = 8 * shadow::kCube * sizeof(float);
+
+struct EffectSource {
+    const Polygon* poly = nullptr;
+    const Vertex* tip = nullptr;
+    Effect kind = Effect::None;
+    float x = 0, y = 0, z = 0;
+    unsigned samples = 0;
+};
+
+// Guest geometry has already been projected. Recover the shoulders of the two boot jets
+// separately, the shared engine port, or the centroid of the rotating aura.
+struct EffectLights {
+    std::array<EffectSource, 8> sources{};
+    unsigned count = 0;
+
+    void collect(const Frame& frame, std::span<const std::uint8_t> vram, PushConstants& push) {
+        if (vram.empty() || std::getenv("SS_NO_FX_LIGHTS"))
+            return;
+        for (const auto& p : frame.lists[2]) {
+            if (p.count != 3 || p.first + std::size_t{3} > frame.vertices.size())
+                continue;
+            const auto kind = effect_material(p, vram);
+            if (kind == Effect::None)
+                continue;
+            const Vertex* v = &frame.vertices[p.first];
+            const Vertex* tip = nullptr;
+            if (kind != Effect::Aura) {
+                // Only the central exhaust cone has one dark tip and two white shoulders.
+                int bright = 0;
+                for (int j = 0; j < 3; ++j) {
+                    if (v[j].u == .125f)
+                        tip = &v[j];
+                    if (v[j].u == .875f)
+                        ++bright;
+                }
+                if (!tip || bright != 2)
+                    continue;
+                const auto& edge = v[tip == v ? 1 : 0];
+                if (std::abs(tip->x - edge.x) + std::abs(tip->y - edge.y) < .25f)
+                    continue;  // folded away in idle clips
+            }
+            unsigned i = 0;
+            for (; i < count; ++i) {
+                const auto& s = sources[i];
+                if (s.poly->tcw != p.tcw || s.poly->clip_x0 != p.clip_x0 ||
+                    s.poly->clip_y0 != p.clip_y0)
+                    continue;
+                if (kind != Effect::Boots || (tip->x == s.tip->x && tip->y == s.tip->y &&
+                                              tip->z == s.tip->z))
+                    break;
+            }
+            if (i == sources.size())
+                continue;
+            if (i == count)
+                sources[count++] = {&p, tip, kind};
+            auto& s = sources[i];
+            for (int j = 0; j < 3; ++j) {
+                if (&v[j] == tip)
+                    continue;
+                s.x += v[j].x;
+                s.y += v[j].y;
+                s.z += v[j].z;
+                ++s.samples;
+            }
+        }
+        for (unsigned i = 0; i < count; ++i) {
+            auto& s = sources[i];
+            const float n = static_cast<float>(s.samples);
+            s.x /= n;
+            s.y /= n;
+            s.z /= n;
+            if (!(s.z > 0 && s.z < 1 && s.x > -192 && s.x < 832 && s.y > -192 && s.y < 832))
+                continue;
+            const float reach = s.kind == Effect::Boots ? 3200.f : 5500.f;
+            const float plume = s.tip ? std::hypot(s.tip->x - s.x, s.tip->y - s.y) : 0.f;
+            const auto radius = static_cast<unsigned>(std::clamp(s.z * reach + .32f * plume, 1.f, 255.f));
+            // Fit eight emitters inside Vulkan's guaranteed 128-byte push constant budget.
+            push.lights[i] = static_cast<unsigned>(std::min(s.x + 192.5f, 1023.f)) |
+                             (static_cast<unsigned>(std::min(s.y + 192.5f, 1023.f)) << 10) | (radius << 20) |
+                             (static_cast<unsigned>(s.kind) << 28);
+            const auto depth = (std::bit_cast<unsigned>(s.z) + 0x8000u) >> 16;
+            push.depths[i / 2] |= depth << (16 * (i % 2));
+        }
+    }
+
+    void shadows(const Frame& frame, PushConstants& push, float* buffer) const {
+        if (!count || std::getenv("SS_NO_FX_SHADOWS"))
+            return;
+        for (unsigned i = 0; i < count; ++i) {
+            auto& data = push.lights[i];
+            if (!data)
+                continue;
+            const float radius = static_cast<float>((data >> 20) & 255);
+            const float x = static_cast<float>(data & 1023) - 192;
+            const float y = static_cast<float>((data >> 10) & 1023) - 192;
+            const auto bits = push.depths[i/2] >> (16 * (i%2));
+            const float z = std::bit_cast<float>(bits << 16);
+            auto relative = [&](const Vertex& v) -> shadow::Point {
+                return {v.x - x, v.y - y, 560.f * (v.z - z) / std::max(v.z, z)};
+            };
+            // The aura surrounds its owner. Ignore the interior of the luminous volume.
+            const float inner = radius * (sources[i].kind == Effect::Aura ? .27f : .10f);
+            float* map = buffer + i * shadow::kCube;
+            std::fill_n(map, shadow::kCube, radius * radius);
+            for (int list : {0, 2}) {
+                for (const Polygon& p : frame.lists[list]) {
+                    // Characters use blended ARGB4444 meshes. Exclude particles, HUD and jets.
+                    if (list == 2 && (!pcw_texture(p.pcw) || (p.tcw >> 24) != 0x14))
+                        continue;
+                    if (!(mask(p) & (1 << (10 + i))) || p.count < 3 ||
+                        std::size_t{p.first} + p.count > frame.vertices.size())
+                        continue;
+                    const Vertex* v = frame.vertices.data() + p.first;
+                    auto a = relative(v[0]), b = relative(v[1]);
+                    for (unsigned j = 2; j < p.count; ++j) {
+                        auto c = relative(v[j]);
+                        if (v[j-2].z > 0 && v[j-1].z > 0 && v[j].z > 0)
+                            shadow::triangle(map, a, b, c, radius, inner);
+                        a = b;
+                        b = c;
+                    }
+                }
+            }
+            data |= 1u << 31;
+        }
+    }
+
+    int mask(const Polygon& p) const {
+        int bits = 0;
+        for (unsigned i = 0; i < count; ++i) {
+            const auto& source = *sources[i].poly;
+            if (source.tcw == p.tcw && pcw_texture(p.pcw))
+                return 0;
+            if (source.clip_x0 == p.clip_x0 && source.clip_x1 == p.clip_x1 &&
+                source.clip_y0 == p.clip_y0 && source.clip_y1 == p.clip_y1)
+                bits |= 1 << (10 + i);
+        }
+        return bits;
+    }
+};
+
 constexpr std::uint32_t pcw_offset(std::uint32_t p) {
     return (p >> 2) & 1u;
 }
@@ -207,6 +381,47 @@ Renderer::~Renderer() {
     destroy();
 }
 
+bool Renderer::create_shadow_buffers() {
+    const auto device = ctx_->device();
+    VkDescriptorSetLayoutBinding binding{};
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo layout{};
+    layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layout.bindingCount = 1;
+    layout.pBindings = &binding;
+    if (vkCreateDescriptorSetLayout(device, &layout, nullptr, &shadow_layout_) != VK_SUCCESS)
+        return false;
+    VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kVertexRing};
+    VkDescriptorPoolCreateInfo pool{};
+    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pool.maxSets = kVertexRing;
+    pool.poolSizeCount = 1;
+    pool.pPoolSizes = &size;
+    if (vkCreateDescriptorPool(device, &pool, nullptr, &shadow_pool_) != VK_SUCCESS)
+        return false;
+    VkDescriptorSetAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    alloc.descriptorPool = shadow_pool_;
+    alloc.descriptorSetCount = 1;
+    alloc.pSetLayouts = &shadow_layout_;
+    for (unsigned i = 0; i < kVertexRing; ++i) {
+        if (!shadow_ring_[i].ensure(*ctx_, kShadowBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) ||
+            vkAllocateDescriptorSets(device, &alloc, &shadow_sets_[i]) != VK_SUCCESS)
+            return false;
+        VkDescriptorBufferInfo info{shadow_ring_[i].handle(), 0, kShadowBytes};
+        VkWriteDescriptorSet write{};
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = shadow_sets_[i];
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        write.pBufferInfo = &info;
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
+    return true;
+}
+
 bool Renderer::create(Context& ctx, VkRenderPass render_pass, VkSampleCountFlagBits samples) {
     samples_ = samples;
     ctx_ = &ctx;
@@ -246,8 +461,13 @@ bool Renderer::create(Context& ctx, VkRenderPass render_pass, VkSampleCountFlagB
     range.size = sizeof(PushConstants);
     VkPipelineLayoutCreateInfo plci{};
     plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    plci.setLayoutCount = 1;
-    plci.pSetLayouts = &set_layout_;
+    if (!create_shadow_buffers()) {
+        error_ = "could not allocate effect shadow maps";
+        return false;
+    }
+    const VkDescriptorSetLayout layouts[] = {set_layout_, shadow_layout_};
+    plci.setLayoutCount = 2;
+    plci.pSetLayouts = layouts;
     plci.pushConstantRangeCount = 1;
     plci.pPushConstantRanges = &range;
     if (vkCreatePipelineLayout(ctx.device(), &plci, nullptr, &layout_) != VK_SUCCESS) {
@@ -462,6 +682,11 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
     // The guest draws to its own framebuffer size; the window may be any size, and the viewport
     // the caller set already stretches one to the other.
     PushConstants push{};
+    EffectLights lights;
+    lights.collect(frame, textures_.vram(), push);
+    lights.shadows(frame, push, static_cast<float*>(shadow_ring_[frame_ring_].mapped()));
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1,
+                            &shadow_sets_[frame_ring_], 0, nullptr);
     push.scale[0] = 2.0f / geometry.width;
     push.scale[1] = 2.0f / geometry.height;
     push.offset[0] = -1.0f - 2.0f * geometry.left / geometry.width;
@@ -601,7 +826,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         key.blend = item.blended ? 1u : 0u;
         key.src_blend = tsp_src_instr(p.tsp) & 7u;
         key.dst_blend = tsp_dst_instr(p.tsp) & 7u;
-        key.shadow = (stencil_ && !item.blended) ? pcw_shadow(p.pcw) : 0u;
+        key.shadow = stencil_ && !item.blended && pcw_shadow(p.pcw) != 0;
         key.padding = 0;
         VkPipeline pipeline = pipeline_for(key);
         if (!pipeline)
@@ -662,6 +887,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         push.mode |= static_cast<std::int32_t>((fog_off ? 2u : (tsp_fog_control(p.tsp) & 3u)) << 7);
         if (item.blended)
             ++blended_polygons;
+        push.mode |= lights.mask(p);
         push.alpha_ref = geometry.alpha_ref;
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                            0, sizeof push, &push);
@@ -788,6 +1014,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                     push.mode |= static_cast<std::int32_t>(
                         (fog_off ? 2u : (tsp_fog_control(p.tsp) & 3u)) << 7);
                     ++blended_polygons;
+                    push.mode |= lights.mask(p);
                     push.alpha_ref = geometry.alpha_ref;
                     vkCmdPushConstants(cmd, layout_,
                                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -1123,6 +1350,13 @@ void Renderer::destroy() {
         vkDestroyShaderModule(ctx_->device(), mv_fs_, nullptr);
         mv_fs_ = VK_NULL_HANDLE;
     }
+    if (shadow_pool_)
+        vkDestroyDescriptorPool(ctx_->device(), shadow_pool_, nullptr);
+    if (shadow_layout_)
+        vkDestroyDescriptorSetLayout(ctx_->device(), shadow_layout_, nullptr);
+    shadow_pool_ = VK_NULL_HANDLE;
+    shadow_layout_ = VK_NULL_HANDLE;
+    for (auto& b : shadow_ring_) b.destroy();
     textures_.destroy();
     if (set_layout_) {
         vkDestroyDescriptorSetLayout(ctx_->device(), set_layout_, nullptr);

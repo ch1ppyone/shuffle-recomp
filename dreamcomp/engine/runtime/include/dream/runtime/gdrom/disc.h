@@ -23,6 +23,11 @@ struct Track {
     std::uint32_t sector_size = 2352;
     bool data = false;
     bool mode2 = false;
+    // Raw Mode 2 carries an eight-byte subheader after the sync and MSF header.
+    std::uint32_t user_offset() const noexcept {
+        if (sector_size == 2352) return mode2 ? 24 : 16;
+        return sector_size == 2336 ? 8 : 0;
+    }
     std::uint32_t end_lba() const noexcept { return lba + sectors; }
 };
 

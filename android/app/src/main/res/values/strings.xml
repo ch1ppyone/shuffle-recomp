@@ -1,4 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sonic Shuffle</string>
+    <string name="settings">Settings</string>
+    <string name="level_percent">%1$d%%</string>
+    <string name="recompiled_logo">Recompiled logo</string>
+    <string name="launch_game">Launch Game</string>
+    <string name="join_room">"Online Versus   •   Join Room"</string>
+    <string name="select_disc">"Select Disc   ·   CHD / GDI / CUE / CDI / ZIP"</string>
+    <string name="disc_hint">Select the GDI or CUE sheet and its tracks together.</string>
+    <string name="mods_import">"Mods  •  Import ZIP"</string>
+    <string name="mods_enabled">"Mods enabled  •  %1$d"</string>
+    <string name="slot_saved">File %1$d\nSaved</string>
+    <string name="slot_new">File %1$d\nNew</string>
+    <string name="disc_missing">Select Sonic Shuffle for Dreamcast.\nUSA MK-51060 or Europe MK-5106050 V1.000\nJapan HDR-0125 V1.001</string>
+    <string name="disc_import_error">Could not import disc</string>
+    <string name="disc_duplicate_track">Duplicate track name</string>
+    <string name="disc_retry">Choose again</string>
+    <string name="disc_prepare">Game image: %1$s\nReady to prepare on launch.</string>
+    <string name="disc_ready">Game image: %1$s\nReady to play.</string>
+    <string name="extracting_data">Extracting game data…</string>
+    <string name="importing_disc">Importing disc and checking tracks…</string>
+    <string name="mods_title">Mods</string>
+    <string name="installing_mod">Checking the 3.0 ZIP and installing…</string>
+    <string name="preparing_mods">Preparing local files…</string>
+
+    <string name="gamepad">Gamepad</string>
+    <string name="pad_a">Press A</string>
+    <string name="pad_b">Press B</string>
+    <string name="pad_x">Press X</string>
+    <string name="pad_y">Press Y</string>
+    <string name="pad_start">Press Start</string>
+    <string name="pad_up">Press Up</string>
+    <string name="pad_down">Press Down</string>
+    <string name="pad_left">Press Left</string>
+    <string name="pad_right">Press Right</string>
+    <string name="pad_l">Press L</string>
+    <string name="pad_r">Press R</string>
+    <string name="preparing_common">Preparing this disc for mods and online play. The first launch may take a minute.</string>
 </resources>

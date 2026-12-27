@@ -147,10 +147,10 @@ bool Offscreen::create(Context& ctx, std::uint32_t width, std::uint32_t height,
 }
 
 void Offscreen::destroy() {
-    if (ctx_ && ctx_->device() && pending_)
-        wait();
     if (ctx_ && ctx_->device()) {
         VkDevice dev = ctx_->device();
+        if (pending_ && !wait())
+            vkDeviceWaitIdle(dev);  // A timed-out submission still owns the command pool.
         if (fence_)
             vkDestroyFence(dev, fence_, nullptr);
         if (pool_)
@@ -160,6 +160,7 @@ void Offscreen::destroy() {
         if (render_pass_)
             vkDestroyRenderPass(dev, render_pass_, nullptr);
     }
+    pending_ = false;
     fence_ = VK_NULL_HANDLE;
     pool_ = VK_NULL_HANDLE;
     cmd_ = VK_NULL_HANDLE;
@@ -264,13 +265,15 @@ bool Offscreen::render(Renderer& renderer, const Frame& frame, const FrameGeomet
 bool Offscreen::wait() {
     if (!pending_)
         return true;
-    pending_ = false;
-    // One second is far longer than any frame takes; waiting for ever would turn a lost device
-    // into a hung launcher with nothing on screen to say so.
-    if (vkWaitForFences(ctx_->device(), 1, &fence_, VK_TRUE, 1'000'000'000ull) != VK_SUCCESS) {
-        error_ = "the GPU did not finish the frame within a second";
+    // A timeout does not cancel the submission. Retry on the next frame before
+    // resetting the command buffer or touching resources still in use.
+    const auto status = vkWaitForFences(ctx_->device(), 1, &fence_, VK_TRUE, 1'000'000'000ull);
+    if (status != VK_SUCCESS) {
+        error_ = status == VK_TIMEOUT ? "the GPU did not finish the frame within a second"
+                                      : "vkWaitForFences failed";
         return false;
     }
+    pending_ = false;
     return true;
 }
 
@@ -313,7 +316,8 @@ bool Offscreen::copy_to_host() {
     si.pCommandBuffers = &cmd_;
     if (vkQueueSubmit(ctx_->queue(), 1, &si, fence_) != VK_SUCCESS)
         return false;
-    return vkWaitForFences(ctx_->device(), 1, &fence_, VK_TRUE, 1'000'000'000ull) == VK_SUCCESS;
+    pending_ = true;
+    return wait();
 }
 
 const std::uint32_t* Offscreen::pixels() noexcept {

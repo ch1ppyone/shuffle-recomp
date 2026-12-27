@@ -95,3 +95,16 @@ TEST_CASE("Invalid SH4 arithmetic uses the same NaN sign across hosts") {
     ftrv(ctx, 0);
     CHECK(bits(ctx.fr[0]) == 0xffc00000u);
 }
+
+TEST_CASE("FSUB preserves the operand sign on a zero-length line") {
+    using namespace dream::sh4;
+    volatile float zero = 0.0f;
+    const auto offset = guest_fmul(float(zero), 1.0f / guest_fsqrt(float(zero)));
+    CHECK(bits(guest_fsub(30.0f, offset)) == 0xffc00000u);
+    CHECK(bits(guest_fsub(30.0f, u2f(0x7fc00123))) == 0x7fc00123u);
+    CHECK(bits(guest_fsub(u2f(0xffc00123), 30.0f)) == 0xffc00123u);
+    CHECK(bits(guest_fsub(-zero, float(zero))) == 0x80000000u);
+    CHECK(guest_fsub(3.0f, 4.0f) == -1.0f);
+    CHECK(std::bit_cast<std::uint64_t>(guest_fsub(30.0, std::bit_cast<double>(0xfff8000000000123ull))) ==
+          0xfff8000000000123ull);
+}

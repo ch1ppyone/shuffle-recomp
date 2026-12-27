@@ -10,37 +10,54 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Sonic Shuffle Recompiled"
 BUNDLE_ID="com.chippyone.sonicshuffle"
-VERSION="0.2.0"
+VERSION="3.0.0"
 OUT="${1:-$ROOT/dist-macos}"
-GAME="${GAME:-$ROOT/build-macos/game/sonic-shuffle-recomp}"
+GAME="$ROOT/build-macos/game/sonic-shuffle-recomp"
 CDIRIP="${CDIRIP:-$ROOT/.deps/cdirip/cdirip}"
 ICON="$ROOT/launcher/icons/SonicShuffleLauncher.icns"
 VENV="${VENV:-$ROOT/.venv-macos}"
-PYTHON="${PYTHON:-/opt/homebrew/bin/python3.12}"
+PYTHON="${PYTHON:-$(command -v python3)}"
+CHDR="$ROOT/build-macos/dreamcomp/engine/third_party/libchdr/libchdr.dylib"
 
-for path in "$GAME" "$CDIRIP" "$ICON" "$PYTHON"; do
+for path in "$GAME" "$CHDR" "$CDIRIP" "$ICON" "$PYTHON" "$ROOT/recomplauncher.json"; do
     if [[ ! -e "$path" ]]; then
         echo "missing required file: $path" >&2
         exit 1
     fi
 done
 
+if [[ -z "$OUT" || -e "$OUT" || -L "$OUT" ]]; then
+    echo "Choose a new, unused output directory: $OUT" >&2
+    exit 1
+fi
 if [[ ! -x "$VENV/bin/python" ]]; then
     uv venv --python "$PYTHON" "$VENV"
 fi
-"$VENV/bin/python" -c "import PyInstaller, PyQt6.QtWebSockets" || uv pip install --python "$VENV/bin/python" \
-    "PyQt6>=6.7,<6.8" "pyinstaller>=6.10,<7"
-
-rm -rf "$OUT"
+if ! "$VENV/bin/python" -c 'import PyQt6.QtWidgets, PyInstaller' 2>/dev/null; then
+    uv pip install --python "$VENV/bin/python" -r "$ROOT/launcher/requirements.txt"
+fi
 mkdir -p "$OUT"
+
+# Homebrew installs Qt plugins outside the PyQt6 package. Resolve the active Qt installation.
+PLUGINS="$("$VENV/bin/python" -c 'from PyQt6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))')"
+qt_args=()
+for plugin in platforms/libqcocoa platforms/libqoffscreen styles/libqmacstyle \
+              tls/libqsecuretransportbackend imageformats/libqjpeg imageformats/libqico imageformats/libqsvg; do
+    file="$PLUGINS/$plugin.dylib"
+    if [[ -f "$file" ]]; then
+        qt_args+=(--add-binary "$(realpath "$file"):PyQt6/Qt6/plugins/${plugin%/*}")
+    fi
+done
 
 "$VENV/bin/python" -m PyInstaller \
     --noconfirm --clean --windowed --onedir \
     --name "$APP_NAME" \
     --icon "$ICON" \
     --osx-bundle-identifier "$BUNDLE_ID" \
-    --hidden-import pkgutil \
-    --collect-all PyQt6 \
+    --paths "$ROOT/dreamcomp/engine/tools/dcdisc" --hidden-import dcdisc.chd --hidden-import dcdisc.gdi \
+    --hidden-import dcdisc.cue --hidden-import dcdisc.iso9660 --hidden-import pkgutil \
+    --hidden-import dcdisc.image --hidden-import dcdisc.ipbin --hidden-import dcdisc.scramble \
+    "${qt_args[@]}" \
     --distpath "$OUT" \
     --workpath "$OUT/.pyinstaller" \
     --specpath "$OUT/.pyinstaller" \
@@ -54,13 +71,22 @@ if [[ ! -d "$APP" ]]; then
     echo "PyInstaller did not create $APP" >&2
     exit 1
 fi
+for plugin in platforms/libqcocoa platforms/libqoffscreen tls/libqsecuretransportbackend; do
+    if [[ ! -f "$APP/Contents/Frameworks/PyQt6/Qt6/plugins/$plugin.dylib" ]]; then
+        echo "Missing Qt plugin in app: $plugin" >&2
+        exit 1
+    fi
+done
 mkdir -p "$GAME_DIR" "$TOOLS" "$RES/launcher/assets" "$RES/docs/images"
-cp "$ROOT"/launcher/assets/*.{png,svg,json,qss} "$RES/launcher/assets/"
+rsync -a --exclude="temporary-server.*" --exclude=".DS_Store" "$ROOT/launcher/assets/" "$RES/launcher/assets/"
 cp "$ROOT/docs/images/logo.png" "$RES/docs/images/logo.png"
 
 cp -f "$GAME" "$GAME_DIR/sonic-shuffle-recomp"
 cp -f "$ROOT/game/sonicshuffle.toml" "$GAME_DIR/sonicshuffle.toml"
 cp -f "$CDIRIP" "$TOOLS/cdirip"
+cp -Lf "$CHDR" "$TOOLS/libchdr.dylib"
+chmod u+w "$TOOLS/libchdr.dylib"
+install_name_tool -id @loader_path/libchdr.dylib "$TOOLS/libchdr.dylib"
 chmod +x "$GAME_DIR/sonic-shuffle-recomp" "$TOOLS/cdirip"
 
 # Runtime libraries, placed beside the game. @executable_path is Contents/Resources/game.
@@ -127,7 +153,8 @@ for file in LICENSE THIRD_PARTY_NOTICES.md; do
         cp -f "$ROOT/$file" "$RES/licenses/$file"
     fi
 done
-cp -f "$ROOT/third_party/cdirip/LICENSE" "$RES/licenses/cdirip-COPYING"
+cp -R "$ROOT/third_party/cdirip" "$RES/licenses/cdirip"
+cp "$ROOT/dreamcomp/engine/third_party/libchdr/LICENSE.txt" "$RES/licenses/libchdr.txt"
 
 chmod -R u+w "$APP"
 xattr -cr "$APP" 2>/dev/null || true
@@ -138,27 +165,44 @@ for file in \
     "$GAME_DIR/libSDL3.0.dylib" \
     "$GAME_DIR/libvulkan.1.dylib" \
     "$GAME_DIR/libMoltenVK.dylib" \
-    "$TOOLS/cdirip"; do
+    "$TOOLS/libchdr.dylib" "$TOOLS/cdirip"; do
     codesign --force --sign - "$file"
 done
+bundle_region() {
+    local region="$1" source="$2" target="$GAME_DIR/$1" binary="$GAME_DIR/$1/sonic-shuffle-recomp"
+    [[ -n "$source" ]] || return 0
+    grep -Fxq "region = \"$region\"" "$source/game/sonicshuffle.toml" || {
+        echo "Expected a $region source tree at $source" >&2
+        exit 1
+    }
+    mkdir -p "$target"
+    cp "$source/game/sonicshuffle.toml" "$target/"
+    cp "$source/build-macos/game/sonic-shuffle-recomp" "$binary"
+    chmod u+w "$binary"
+    install_name_tool \
+        -change /opt/homebrew/opt/sdl3/lib/libSDL3.0.dylib @executable_path/../libSDL3.0.dylib \
+        -change /opt/homebrew/opt/vulkan-loader/lib/libvulkan.1.dylib @executable_path/../libvulkan.1.dylib "$binary"
+    codesign --force --sign - "$binary"
+}
+bundle_region Europe "${SS_EUROPE_SOURCE:-}"
+bundle_region Japan "${SS_JAPAN_SOURCE:-}"
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 # A simple drag-to-Applications DMG.
 STAGE="$OUT/dmg"
 DMG="$OUT/$APP_NAME.dmg"
-rm -rf "$STAGE"
 mkdir -p "$STAGE"
+cp "$ROOT/recomplauncher.json" "$OUT/"
+cp "$OUT/recomplauncher.json" "$STAGE/"
 cp -R "$APP" "$STAGE/"
-"$VENV/bin/python" "$ROOT/scripts/bundle-server.py" "$STAGE"
-cp -R "$ROOT/third_party/cdirip" "$STAGE/cdirip-source"
 ln -s /Applications "$STAGE/Applications"
 cat > "$STAGE/README.txt" <<'EOF'
-Sonic Shuffle Recompiled 0.2.0 — macOS arm64
+Sonic Shuffle Recompiled 3.0 — macOS arm64
 
 1. Drag "Sonic Shuffle Recompiled.app" to Applications.
 2. Start the app.
-3. Select your legally obtained CHD, GDI, CUE, or CDI image.
+3. Select your legally obtained CHD, GDI, CUE, CDI or GDI ZIP image (USA, Europe or Japan).
 4. Press Prepare image, then Launch Game.
 
 The app does not include a disc image. It writes logs to:
@@ -168,7 +212,6 @@ This build is ad-hoc signed but not notarized. On first launch, macOS may ask
 you to right-click the app and choose Open. A public release should be signed
 with an Apple Developer ID and notarized.
 EOF
-rm -f "$DMG"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 hdiutil verify "$DMG" >/dev/null
 echo "App: $APP"

@@ -25,7 +25,7 @@ final class Crossplay extends WebSocketListener {
     private int next;
     private int delay;
 
-    Crossplay(String address, String code, String nick, Lobby listener) {
+    static Request validate(String address, String code, String nick) {
         Request request = new Request.Builder().url(address).build();
         String host = request.url().host();
         if (!address.startsWith("wss://") && !(address.startsWith("ws://") &&
@@ -33,7 +33,18 @@ final class Crossplay extends WebSocketListener {
             throw new IllegalArgumentException("Use WSS or a local IPv4 address");
         if (!code.matches("[A-Z2-9]{6}") || nick.isEmpty() || nick.length()>16)
             throw new IllegalArgumentException("Enter a six-character code and a name (1–16 characters)");
-        join = new JSONArray().put("join").put(6).put(nick).put(code).put("USA-5.0").toString();
+        return request;
+    }
+
+    Crossplay(String address, String code, String nick, String key, Lobby listener) {
+        Request request=validate(address,code,nick);
+        String client="USA-5.0";
+        if (key!=null) {
+            if (!key.matches("SS31-(?=[MRSCU])M?R?S?C?U?-[0-9a-f]{64}"))
+                throw new IllegalArgumentException("Invalid mod fingerprint.");
+            client+="-"+key;
+        }
+        join = new JSONArray().put("join").put(6).put(nick).put(code).put(client).toString();
         lobby = listener;
         socket = CLIENT.newWebSocket(request, this);
     }

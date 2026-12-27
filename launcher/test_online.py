@@ -42,6 +42,24 @@ class CompatibilityTest(unittest.TestCase):
                 db.execute("UPDATE checkpoints SET data=zeroblob(5100) WHERE frame=300")
             with self.assertRaises(ValueError):
                 b.start(game,saved)
+            b.start(game, None)
+            b.commit(600, 2**64-1, data)
+            self.assertEqual(b.start(game, saved), (data, 2**64-1))
+
+    def test_catchup_preserves_previously_verified_fallback(self):
+        with TemporaryDirectory() as root:
+            saves = online.Saves(Path(root), ('Alice', 'Bob'), 0)
+            game = 'abcd'*4
+            data = bytes(900*saves.stride)
+            saves.start(game, None)
+            saves.commit(300, 10, data[:300*saves.stride])
+            first = (game, 300, saves.head)
+            saves.commit(600, 20, data[:600*saves.stride])
+            fallback = (game, 600, saves.head)
+            saves.start(game, first)
+            saves.commit(900, 30, data)
+            self.assertIn(fallback[2], saves.catalog())
+            self.assertEqual(saves.start(game, fallback), (data[:600*saves.stride], 20))
 
     def test_return_requires_fresh_input(self):
         relay = sys.modules[Relay.__module__]
@@ -184,6 +202,7 @@ class OnlineTest(unittest.TestCase):
         self.relay = Relay(port=0)
         if not os.getenv('ONLINE_GAME'):
             self.enterContext(patch.object(online,'game_version',return_value='USA-5.0'))
+            self.enterContext(patch.object(launcher,'workspace',return_value=None))
         self.url = 'ws://127.0.0.1:'+str(self.relay.server.serverPort())
 
     def tearDown(self):
@@ -220,6 +239,23 @@ class OnlineTest(unittest.TestCase):
             self.app.processEvents()
             o.window.grab().save(str(Path(os.environ['ONLINE_PREVIEW'])/(name+'.png')))
 
+    def test_slow_boot_keeps_gameplay_timeout(self):
+        with patch.object(online.Match, "attach"):
+            match = online.Match(None, 2, 0, None, self.root, None)
+        match.timer.stop()
+        errors = []
+        match.failed.connect(errors.append)
+        match.last = time.monotonic() - 70
+        match.step()
+        self.assertFalse(errors)
+        match.last -= 120
+        match.step()
+        self.assertEqual(len(errors), 1)
+        match.running = True
+        match.last = time.monotonic() - 70
+        match.step()
+        self.assertEqual(len(errors), 2)
+
     def test_stop_with_connected_players(self):
         self.pair()
         room = next(iter(self.relay.rooms.values()))
@@ -231,11 +267,12 @@ class OnlineTest(unittest.TestCase):
         self.assertFalse(self.relay.connections)
 
     def pair(self):
-        a,b = self.player('Sonic'),self.player('Knuckles')
+        a,b = self.player('Sonic'),self.player('Наклз')
         self.snapshot(a,'entry')
         a.create.click()
         self.wait(lambda:bool(a.code))
         self.assertFalse(a.start.isEnabled())
+        self.assertFalse(a.ready.isEnabled())
         b.key.setText('000000')
         b.join.click()
         self.wait(lambda:b.sock is None)
@@ -243,7 +280,7 @@ class OnlineTest(unittest.TestCase):
         b.key.setText(a.code.lower())
         b.join.click()
         self.wait(lambda:len(a.rows)==len(b.rows)==2 and all(r[1]!=None for r in a.rows))
-        self.assertEqual(a.rows[1][0],'Knuckles')
+        self.assertEqual(a.rows[1][0],'Наклз')
         self.assertFalse(b.start.isVisible())
         a.ready.click()
         self.wait(lambda:a.rows[0][2])
@@ -274,7 +311,7 @@ class OnlineTest(unittest.TestCase):
             else:
                 self.wait(lambda:bool(user.code))
                 members.append(user)
-        self.wait(lambda:len(host.rows)==4)
+        self.wait(lambda: all(len(user.rows) == 4 for user in [host, *members]))
         for user in [host,*members]:
             user.ready.click()
         self.wait(lambda:host.start.isEnabled() and all(all(row[2] for row in o.rows)
@@ -296,8 +333,13 @@ class OnlineTest(unittest.TestCase):
 
     def test_room(self):
         a,b = self.pair()
+        departed = b.sock
+        disconnected = []
+        departed.disconnected.connect(lambda: disconnected.append(True))
         b.leave.click()
         self.wait(lambda:len(a.rows)==1)
+        self.assertIsNone(b.sock)
+        self.assertFalse(disconnected)
         self.assertFalse(a.rows[0][2])
         self.assertFalse(a.start.isEnabled())
 
@@ -313,10 +355,64 @@ class OnlineTest(unittest.TestCase):
         self.assertIn('Incompatible game',guest.status.text())
         self.assertEqual(len(host.rows),1)
 
+    def test_station_build_checked_on_join_and_resume(self):
+        client = self.enterContext(patch.object(launcher.LauncherModel, 'station_client'))
+        key = 'SS30-v1-' + 'a'*64
+        client.return_value.lan_key.return_value = key
+        process = self.fake_process([])
+        for lan, hint in ((True, 'requires the same Station Square'), (False, 'Disable Station Square')):
+            with self.subTest(station_host=lan):
+                host, guest = self.player('Host'), self.player('Guest')
+                host.station_lan.setChecked(lan)
+                guest.station_lan.setChecked(not lan)
+                host.create.click()
+                self.wait(lambda: bool(host.code))
+                room = self.relay.rooms[host.code]
+                guest.key.setText(host.code)
+                guest.join.click()
+                self.wait(lambda: guest.sock is None)
+                self.assertIn(hint, guest.status.text())
+                self.assertEqual(len(room.players), 1)
+
+                guest.station_lan.setChecked(lan)
+                guest.join.click()
+                self.wait(lambda: len(host.rows) == len(guest.rows) == 2)
+                for user in (host, guest):
+                    user.window.launch_online = lambda count,ping,u=user: u.begin(process(u,None),count,ping)
+                    user.ready.click()
+                self.wait(host.start.isEnabled)
+                host.start.click()
+                self.wait(lambda: guest.match and guest.match.frame>5)
+                guest.sock.abort()
+                self.wait(lambda: host.match.paused)
+                guest.retry.stop()
+                # Use the actual ticket of the absent player. Stock clients send no build field.
+                probe = self.player('Probe')
+                request = ('resume', online.PROTOCOL, host.code, guest.ticket, guest.match.received)
+                wrong = () if lan else (online.GAME_VERSION + '-' + key,)
+                probe.open_socket(online.QUrl(self.url), request + wrong)
+                self.wait(lambda: probe.sock is None)
+                self.assertIn(hint, probe.status.text())
+                self.assertTrue(host.match.paused)
+                if lan:
+                    changed = online.GAME_VERSION + '-SS30-v1-' + 'b'*64
+                    probe.open_socket(online.QUrl(self.url), request + (changed,))
+                    self.wait(lambda: probe.sock is None)
+                    self.assertIn(hint, probe.status.text())
+                with patch.object(guest, 'open_socket', wraps=guest.open_socket) as connect:
+                    guest.reconnect()
+                    expected = (online.GAME_VERSION + '-' + key,) if lan else ()
+                    self.assertEqual(connect.call_args.args[1], request + expected)
+                self.wait(lambda: not guest.match.offline and not host.match.paused)
+                self.assertEqual(guest.index, 1)
+                self.assertEqual(len(room.players), 2)
+                host.end(True)
+                self.wait(lambda: guest.match is None)
+
     def test_player_hud(self):
         from PyQt6.QtGui import QImage
         hud = online.OnlineHud(self.app)
-        players = [['Max'],['Very long player name'],['Jet'],['Blue']]
+        players = [['Max'],['Игрок с длинным именем'],['Jet'],['Blue']]
         states = [[45,'online'],[110,'online'],[220,'online'],[None,'online']]
         def publish(waiting=0,offline=False):
             self.assertTrue(hud.update(self.root,players,states,waiting,0,offline))
@@ -492,7 +588,7 @@ class OnlineTest(unittest.TestCase):
             self.assertEqual(user.match.process.history[takeover][2],8)
         # Return after a checkpoint and more than the old 160-frame backlog.
         returning = users[3]
-        self.assertGreater(room.turn-returning.match.received,160)
+        self.wait(lambda:room.turn-returning.match.received>160)
         returning.reconnect()
         self.wait(lambda: any(p['status']=='sync' for p in room.players.values()))
         self.wait(lambda:all(u.match and u.match.frame>930 for u in users),10)
@@ -513,12 +609,18 @@ class OnlineTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('ONLINE_GAME'),'requires the game and USA image')
     def test_native(self):
+        if disc := os.getenv("ONLINE_DISC"):
+            launcher.settings_file().write_text(json.dumps({
+                "disc": str(Path(disc).resolve()), "scale": 1, "volume": 0, "msaa": 1
+            }))
         real = launcher.subprocess.Popen
         def launch(cmd,**kwargs):
             if '--window' in cmd:
                 path = Path(os.environ['ONLINE_PREVIEW'])/str(len(processes))
                 path.mkdir()
                 kwargs['cwd'] = path
+                if os.getenv("ONLINE_HIDDEN") == "1":
+                    cmd += ["--hide-until-frame", "50000", "--unthrottled-until-frame", "1550", "--no-audio"]
                 cmd += ['--screenshot-at','270,550,750,1280,2600']
                 processes.append(cmd)
             return real(cmd,**kwargs)
@@ -539,7 +641,14 @@ class OnlineTest(unittest.TestCase):
                 patch.object(launcher.subprocess,'Popen',side_effect=launch):
             a,b = self.pair()
             a.start.click()
-            self.wait(lambda:all(o.match and o.match.frame>=2630 for o in (a,b)),timeout=95)
+            def reached_capture():
+                if len(processes) == 2:
+                    for player in (a, b):
+                        if player.window.process is None:
+                            self.fail(f"Game stopped during capture: {player.status.text()}")
+                return all(o.match and o.match.frame >= 2630 for o in (a, b))
+
+            self.wait(reached_capture, timeout=int(os.getenv("ONLINE_TIMEOUT", "95")))
             print('Frames',a.match.frame,b.match.frame,flush=True)
             for i in range(5):
                 name = f'screenshot-{i:03}.ppm'

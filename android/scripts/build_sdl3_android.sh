@@ -31,7 +31,7 @@ if [ ! -f "$PREFIX/lib/libSDL3.so" ] || [ "${FORCE:-0}" = "1" ]; then
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
         -DSDL_INSTALL_TESTS=OFF -DSDL_INSTALL_DOCS=OFF
-    "$ANDROID_CMAKE" --build "$BUILD" --parallel "${JOBS:-8}"
+    "$ANDROID_CMAKE" --build "$BUILD" --parallel "$JOBS"
     "$ANDROID_CMAKE" --install "$BUILD"
 fi
 

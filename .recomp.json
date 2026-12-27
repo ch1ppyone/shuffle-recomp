@@ -23,5 +23,12 @@
       "link": "https://github.com/ch1ppyone"
     }
   ],
-  "notes": "Online Versus is in beta. Linux support is experimental."
+  "notes": "USA MK-51060 V1.000, Europe MK-5106050 V1.000 and Japan HDR-0125 V1.001. Online Versus is in beta. Linux support is experimental.",
+  "launchers": [
+    {
+      "path": "recomplauncher.json",
+      "in": "repo",
+      "format": "RecompLauncher"
+    }
+  ]
 }

@@ -1,12 +1,18 @@
+/* Modified for Sonic Shuffle Recompiled, 2026-12-26: correct printf, counters, sector offset and output name sizes. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <limits.h>
-#include <unistd.h>
+/* Modified for Sonic Shuffle Recompiled, 2026-12-27: use the Windows CRT on MSVC and MinGW. */
 #ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
+#include <direct.h>
+#define chdir _chdir
+#define strcasecmp _stricmp
+#else
+#include <unistd.h>
 #endif
 #include "common.h"
 #include "cdirip.h"
@@ -35,7 +41,7 @@ int main( int argc, char **argv )
 {
 
 int  i;
-char cuesheetname[13], filename[MAX_PATH], destpath[MAX_PATH];
+char cuesheetname[sizeof "tdisc65535.cue"], filename[MAX_PATH], destpath[MAX_PATH];
 FILE *fsource, *fcuesheet;
 
 image_s image = { 0, };
@@ -270,7 +276,7 @@ while(image.remaining_sessions > 0)
        {
        printf("Creating cuesheet...\n");
        if (image.global_current_session == 1)
-            sprintf(cuesheetname,STR_TDISC_CUE_FILENAME);
+            snprintf(cuesheetname, sizeof cuesheetname, "%s", STR_TDISC_CUE_FILENAME);
        else
             sprintf(cuesheetname,STR_TDISCN_CUE_FILENAME,image.global_current_session);
        fcuesheet = fopen(cuesheetname,"wb");
@@ -301,11 +307,11 @@ while(image.remaining_sessions > 0)
                case 2 :
                default: printf("Mode2/"); break;
                }
-         printf("%d  ",track.sector_size);
+         printf("%lu  ",track.sector_size);
          if (opts.pregap)
             printf("Pregap: %-3ld  ",track.pregap_length);
          printf("Size: %-6ld  ",track.length);
-         printf("LBA: %-6ld  ",track.start_lba);
+         printf("LBA: %-6lu  ",track.start_lba);
 
          if (opts.showinfo) printf("\n");
 
@@ -417,12 +423,12 @@ return 0;
 void savetrack(FILE *fsource, image_s *image, track_s *track, opts_s *opts, flags_s *flags)
 {
 
-unsigned long i, ii;
-long track_length;
-unsigned long header_length;
+unsigned long ii;
+long i, track_length;
+unsigned long header_length = 0;
 char tmp_val;
 int all_fine;
-char buffer[2352], filename [13];
+char buffer[2352], filename[sizeof "taudio65535.aiff"];
 FILE *fdest;
 
 #ifdef _WIN32
@@ -608,7 +614,7 @@ void show_counter (unsigned long i, long track_length, unsigned long image_lengt
         progress = (i*100/track_length);
         total_progress = ((pos>>10)*100)/(image_length>>10);
         printf("\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b"
-        "[Current: %02d%%  Total: %02d%%]  ",progress, total_progress);
+        "[Current: %02lu%%  Total: %02lu%%]  ",progress, total_progress);
 }
 
 
@@ -624,7 +630,7 @@ void show_speed (unsigned long sector_size, LARGE_INTEGER Frequency, LARGE_INTEG
 
         elapsed = (PerformanceCount.QuadPart - last_count.QuadPart)/(Frequency.QuadPart/1000);  // in ms
         speed = SHOW_INTERVAL*sector_size/(elapsed > 0 ? elapsed : 1);
-        printf("[Speed: %6ld KB/s]  "
+        printf("[Speed: %6lu KB/s]  "
         "\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b", speed);
 
         *old_count = PerformanceCount;
@@ -687,13 +693,13 @@ char audio_file_ext[5];
         {
         if (flags->save_as_iso)
               fprintf(fcuesheet, "FILE tdata%02d.iso BINARY\r\n"
-                                 "  TRACK %02d MODE%d/2048\r\n",
+                                 "  TRACK %02d MODE%lu/2048\r\n",
                                  track->global_current_track,
                                  track->number,
                                  track->mode);
         else
               fprintf(fcuesheet, "FILE tdata%02d.bin BINARY\r\n"
-                                 "  TRACK %02d MODE%d/%d\r\n",
+                                 "  TRACK %02d MODE%lu/%lu\r\n",
                                  track->global_current_track,
                                  track->number,
                                  track->mode,

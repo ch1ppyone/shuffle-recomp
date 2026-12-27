@@ -19,7 +19,7 @@ class Handheld(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        for key, value in (("data_dir", Path(tmp.name)), ):
+        for key, value in (("data_dir", Path(tmp.name)), ("workspace", None)):
             change = patch.object(launcher, key, return_value=value)
             change.start()
             self.addCleanup(change.stop)

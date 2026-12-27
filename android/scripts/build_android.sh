@@ -1,49 +1,53 @@
 #!/usr/bin/env bash
-# Build the Android arm64 APK end to end.
-#
-#   android/scripts/build_android.sh
-#
-# Needs the Android SDK with NDK 28.2.13676358, platform 35 and CMake 3.31.6 (Android Studio's
-# SDK Manager installs all four), JDK 17, and the desktop tree's extracted data. The host
-# dream-translate is built once in build-host and runs at Gradle's CMake time; the game C is the
-# same output as the desktop ports, just compiled with the NDK.
+# Build the arm64 APK from a prepared USA checkout. See android/README.md for other regions.
 set -euo pipefail
 
 ANDROID_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$ANDROID_ROOT/.." && pwd)"
 source "$ANDROID_ROOT/scripts/android_env.sh"
+case "${1:-debug}" in
+    debug)   variant=Debug;   output=debug/app-debug.apk ;;
+    release) variant=Release; output=release/app-release-unsigned.apk ;;
+    *) echo "Usage: $0 [debug|release] [Gradle options]" >&2; exit 2 ;;
+esac
+if [ "$#" -gt 0 ]; then shift; fi
 
-[ -x "$ANDROID_CMAKE" ] || command -v "$ANDROID_CMAKE" >/dev/null || {
-    echo "CMake 3.31.6 is not installed in the SDK" >&2; exit 1; }
-[ -f "$REPO/game/extracted/fs/1ST_READ.BIN" ] || {
-    echo "game/extracted/fs/1ST_READ.BIN missing: run the desktop extraction first" >&2; exit 1; }
+check_source() {
+    local src="$1" region="$2"
+    if [ ! -f "$src/game/extracted/fs/1ST_READ.BIN" ] ||
+       ! grep -Fxq "region = \"$region\"" "$src/game/sonicshuffle.toml"; then
+        echo "Expected a prepared $region tree at $src. Check android/README.md." >&2
+        exit 1
+    fi
+}
+check_source "$REPO" USA
+[ -z "${SS_EUROPE_SOURCE:-}" ] || check_source "$SS_EUROPE_SOURCE" Europe
+[ -z "${SS_JAPAN_SOURCE:-}" ] || check_source "$SS_JAPAN_SOURCE" Japan
 
 "$ANDROID_ROOT/scripts/build_sdl3_android.sh"
-
-# The translator is a host tool: the NDK cannot run it, and its output is ordinary C++.
-HOST_TRANSLATE="$REPO/build-host/dreamcomp/engine/translator/dream-translate"
-if [ ! -x "$HOST_TRANSLATE" ]; then
-    echo "== host dream-translate"
-    cmake -S "$REPO" -B "$REPO/build-host" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DDREAM_RENDERER=OFF -DDREAMCOMP_FRONTEND=OFF -DDREAM_BUILD_TESTS=OFF -DDREAM_WERROR=OFF
-    cmake --build "$REPO/build-host" --target dream-translate --parallel
-fi
-export DREAM_TRANSLATE_TOOL="$HOST_TRANSLATE"
+android_build_translator "$REPO"
 export SDL3_ANDROID_ROOT="$REPO/.dreamcomp/android-deps/sdl3"
+android_sdk_properties > "$ANDROID_ROOT/local.properties"
 
-printf 'sdk.dir=%s\n' "$ANDROID_SDK" > "$ANDROID_ROOT/local.properties"
-
-# Android Gradle Plugin can reuse a native CMake cache created by an earlier renderer-off build.
-# That produces a valid APK whose game exits at runtime with "this build has no renderer" even
-# though build.gradle requests DREAM_RENDERER=ON. Remove only generated native state so the
-# renderer choice is configured again for every release build.
-rm -rf "$ANDROID_ROOT/app/.cxx"
+# Build each additional client with its own generated code and the same host translator as USA.
+build_region() {
+    local src="$1" build="$REPO/.dreamcomp/android-deps/$2"
+    "$ANDROID_CMAKE" -S "$src" -B "$build" -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$build/lib" \
+        -DDREAM_RENDERER=ON -DDREAMCOMP_FRONTEND=OFF -DDREAM_BUILD_TESTS=OFF -DDREAM_WERROR=OFF \
+        -DSS_LANGUAGE_TABLES="${SS_LANGUAGE_TABLES:-}" \
+        -DDREAM_GAME_OPT_FLAG=-O1 -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g0 -DNDEBUG" \
+        -DSDL3_DIR="$SDL3_ANDROID_ROOT/lib/cmake/SDL3" -DDREAM_TRANSLATE_TOOL="$DREAM_TRANSLATE_TOOL"
+    "$ANDROID_CMAKE" --build "$build" --target sonicshuffle_boot --parallel "$JOBS"
+    cp "$src/game/sonicshuffle.toml" "$build/sonicshuffle.toml"
+}
+[ -z "${SS_EUROPE_SOURCE:-}" ] || build_region "$SS_EUROPE_SOURCE" Europe
+[ -z "${SS_JAPAN_SOURCE:-}" ] || build_region "$SS_JAPAN_SOURCE" Japan
 
 cd "$ANDROID_ROOT"
-./gradlew :app:assembleDebug --console=plain
-
-APK="$ANDROID_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+./gradlew ":app:assemble$variant" --max-workers="$JOBS" --console=plain "$@"
+APK="$ANDROID_ROOT/app/build/outputs/apk/$output"
 [ -f "$APK" ] || { echo "Gradle finished without $APK" >&2; exit 1; }
-echo
 echo "APK: $APK"

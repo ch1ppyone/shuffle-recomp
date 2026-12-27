@@ -6,17 +6,17 @@
 
 **The Dreamcast party game on desktop and Android. Play together on the couch or across the internet.**
 
-[![Release](https://img.shields.io/badge/release-v0.2.0-1267cf?style=flat-square&logo=github)](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v0.2.0)
+[![Release](https://img.shields.io/badge/release-3.0-1267cf?style=flat-square&logo=github)](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v3.0.0)
 [![Online](https://img.shields.io/badge/Online_Versus-BETA-ffca34?style=flat-square)](launcher/ONLINE.md)
 [![HD](https://img.shields.io/badge/HD_textures-4%C3%97-007a82?style=flat-square)](#hd-textures)
-![Disc](https://img.shields.io/badge/MK--51060-USA_1.000-343943?style=flat-square)
+![Disc](https://img.shields.io/badge/Dreamcast-USA_%C2%B7_Europe_%C2%B7_Japan-343943?style=flat-square)
 [![AI-assisted](https://img.shields.io/badge/AI--assisted-7950f2?style=flat-square)](#ai-usage--contribution-policy)
 
 [Downloads](#downloads) · [Quick start](#quick-start) · [Online beta](#online-versus-beta) · [HD textures](#hd-textures) · [Gallery](#gallery) · [Build guide](docs/BUILD.md) · [AI policy](#ai-usage--contribution-policy)
 
 </div>
 
-> **Bring your own game.** You need a legally obtained USA copy of Sonic Shuffle (MK-51060, V1.000). The downloads contain no disc image. Sonic the Hedgehog and Sonic Shuffle © SEGA. Unofficial, non-commercial fan project by ch1ppyone.
+> **Bring your own game.** Use your own [supported Dreamcast disc](#supported-discs). The downloads contain no disc image. Sonic the Hedgehog and Sonic Shuffle © SEGA. Unofficial, non-commercial fan project by ch1ppyone.
 
 > **AI-assisted development:** This project was developed with extensive assistance from AI coding tools, including OpenAI Codex.
 >
@@ -24,36 +24,92 @@
 
 ## Downloads
 
-| Platform | Download v0.2.0 | Start here |
-| --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-macOS-arm64.dmg) | Drag the app into Applications. Ad-hoc signed, not notarized. |
-| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. |
-| Linux · x86-64 · **Experimental** | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
-| Android · ARM64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Android-arm64.apk) | Install the debug-signed APK on Android 8 or later with Vulkan support. |
-| Online server · **Beta** | [Python source and Docker files](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/Shuffle-Server-v0.2.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
+Choose a platform below. Back up your saves and finish any current match before updating. For Android, install the new APK over the previous version to keep your data.
 
-[SHA-256 checksums](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v0.2.0/SHA256SUMS.txt) · [Release notes](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v0.2.0) · [Report a problem](https://github.com/ch1ppyone/shuffle-recomp/issues)
+| Platform | Download 3.0 | Start here |
+| --- | --- | --- |
+| macOS · Apple silicon | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-macOS-arm64.zip) | Extract and open **Sonic Shuffle Recompiled.app**. The app is ad-hoc signed and has not been notarized. |
+| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. |
+| Linux · x86-64 | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
+| Android · arm64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64.apk) | Android 8 or later with Vulkan. Signed with the same development certificate as 0.2.0. |
+| Online server | [Python and Docker](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-Server-3.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
+
+[Optional mods](#version-30) · [English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) · [Инструкция на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf) · [SHA-256](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/SHA256SUMS.txt) · [Release notes](https://github.com/ch1ppyone/shuffle-recomp/releases/tag/v3.0.0) · [Report a problem](https://github.com/ch1ppyone/shuffle-recomp/issues)
+
+## Supported discs
+
+Install one application for your platform and select one supported image. The launcher detects the region from the boot program and starts the matching client automatically. Save slots stay separate between regions.
+
+| Disc | Product and revision | Local languages |
+| --- | --- | --- |
+| USA | MK-51060 V1.000 | English |
+| Europe | MK-5106050 V1.000 | English, French, German and Spanish |
+| Japan | HDR-0125 V1.001 | Japanese |
+
+In the full 3.0 build, the Russian pack adds a language choice under File Select on USA and Japan and a fifth option in Europe. The Dreamcast CDI export is for USA only.
+
+Online play, gameplay mods and desktop AI Upscale use a shared English client with optional Russian. Allow up to 1.1 GB of extra space per European or Japanese image for its local cache. This client uses separate local saves on these two regions. Turn off gameplay mods and AI Upscale for a local game in the original language.
+
+For a build from source, see [regional clients and optional data](docs/BUILD.md#regional-clients). Release downloads below refer to the full distribution.
 
 ## Quick start
 
-1. Install the build for your device. Keep your image and track files together. The launcher accepts **CHD, GDI, CUE and CDI**. An image must match the supported game revision.
+1. Install the build for your device. Keep your image and track files together. The launcher accepts **CHD, GDI, CUE, CDI or a ZIP containing one GDI and its tracks**. An image must match the supported game revision.
 2. On desktop open **Game → Browse → Prepare image**. On Android use **Select Disc** and include all tracks when selecting a multi-file dump.
 3. Choose a save slot and press **Launch Game**. Start with the original textures. You can install the optional HD pack later.
 4. For local multiplayer, connect your controllers and assign them under **Controls**. Versus supports up to four local players on desktop.
+
+## Version 3.0
+
+Choose any combination in **Mods**. On desktop use **Download from GitHub** or select the matching archive with **Import ZIP**. On Android use **Import ZIP** and match the host’s gameplay and translation packs for online play. Keep each ZIP compressed. See the [installation guide](launcher/STATION.md) and [online compatibility](launcher/ONLINE.md#optional-mods-on-desktop).
+
+| Optional pack | What it adds |
+| --- | --- |
+| [VS Modes](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/VS-Modes-3.0.zip) | House rules, Board Remix, Duel VS, tournaments and card duels |
+| [Characters](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Characters-3.0.zip) | 19 additional playable characters with board abilities and Battle attacks |
+| [Station Square](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Station-Square-3.0.zip) | A sixth VS board, rising water, guardians and the Chaos Escape finale |
+| [City Escape](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/City-Escape-3.0.zip) | A bonus downhill race that can appear on any board |
+| [Russian](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) | Russian text and graphics for the original game and mods in SD and HD |
+| [AI Upscale](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/AI-Upscale-3.0.zip) | Six optional AI-upscaled movies at 1440 × 1080 on desktop. The original videos remain available. |
+
+### Export a Russian Dreamcast disc
+
+Open **Extras → Dreamcast → Export Russian CDI** on desktop. Select an original USA
+CHD, GDI with its tracks, or the raw third track (2352 bytes per sector). If prompted,
+select `Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta`. Choose a new filename on a
+drive with at least 2 GB free. The launcher checks the source, patch and output.
+
+The output is a standalone Alpha 4.3.2 CDI for Flycast or a MIL-CD compatible Dreamcast.
+Hardware testing is pending. For the recompiled game on desktop or Android, use the Russian ZIP with any supported image.
+
+[Download the standalone patch with both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-Alpha4.3.2-Patch.zip).
+See [build dependencies and verification](docs/BUILD.md#dreamcast-translation).
+
+### RecompLauncher
+
+Desktop packages include [recomplauncher.json](recomplauncher.json) next to the executable
+or the macOS app. Select your disc in [RecompLauncher](https://recomplauncher.com/).
+Play opens the Shuffle launcher, which prepares the image automatically. Choose your mods
+or online room there, then press **Launch Game**.
+
+RecompLauncher can set the aspect ratio, display mode, MSAA, interpolation, master volume
+and save slot. It uses a separate profile. The backup list covers the three local save slots,
+mod profiles and online checkpoints. Your disc image, installed packs and local paths stay
+out of that list. Starting Shuffle normally keeps using your existing profile.
 
 ## Online Versus (Beta)
 
 **2–4 players · One device per player · Crossplay beta · Protocol 6**
 
-Everyone needs the same build and game revision. One desktop player hosts. Android joins new matches. There is no permanent public server. Room codes work on the relay that created them.
+Players can mix regions in one room. Use matching online builds and gameplay packs. One desktop player hosts. Android joins new matches. There is no permanent public server. Room codes work on the relay that created them.
 
 | Where you play | How to connect |
 | --- | --- |
 | Same Wi-Fi or Ethernet | On **Online**, enter a nickname, enable **Host on my local network** and create a room. Send the displayed LAN address and six-character code. |
-| Over the internet | Use a [temporary Cloudflare Tunnel](launcher/ONLINE.md#temporary-cloudflare-tunnel), [named tunnel](launcher/ONLINE.md#named-cloudflare-tunnel) or [VPS](launcher/ONLINE.md#vps-with-docker-and-caddy). Everyone enters the same `wss://` address. |
-| Dedicated server | Run the [Python relay](launcher/ONLINE.md#python-on-macos-linux-or-windows) or [Docker Compose](launcher/ONLINE.md#docker-compose). The source is in [launcher/relay.py](launcher/relay.py) and the desktop bundles include `OnlineServer`. |
+| Over the internet | Use a [temporary Cloudflare Tunnel](launcher/ONLINE.md#temporary-internet-session-on-macos), [named tunnel](launcher/ONLINE.md#over-the-internet) or [VPS](launcher/ONLINE.md#run-a-server). Everyone enters the same `wss://` address. |
+| Dedicated server | Run the [Python relay](launcher/ONLINE.md#standalone-relay) or [Docker Compose](launcher/ONLINE.md#docker-compose). The server source is in [launcher/relay.py](launcher/relay.py). |
 
-Guests select **Join Room**. Once everyone is ready, the host starts the match. Your hand appears on your device without a VMU. Desktop players can move it to a separate window before sharing their game screen. Online play uses original textures.
+Guests select **Join Room**. Once everyone is ready, the host starts the match. Your hand appears on your device without a VMU. Desktop players can move it to a separate window before sharing their game screen. Classic online play uses original textures.
 
 Desktop sessions support ping indicators, CPU takeover, reconnecting, verified autosaves and rematches. **Desyncs, pauses and disconnects are possible.** Android cannot resume a running match. A full cross-platform game has yet to be verified on physical devices.
 
@@ -91,13 +147,48 @@ Open either image at full size to compare the same frame and camera.
 - Configure keyboard and gamepad bindings, button prompts, rumble, HD dialogue text, shadows and separate music, effect and voice levels. Android hides touch controls when a controller is connected.
 - Use **Saves** to choose a file and restore backups. Close the game before copying saves. Back up your files before uninstalling on Android. Online checkpoints are separate from regular saves.
 
+### Desktop video and saves
+
+On desktop, select **16:9**, **MSAA 4×** and **60 FPS** on the Video tab.
+The equivalent command-line options are `--wide-view --msaa 4 --smooth60`.
+The camera shows more geometry at the sides while the interface stays centred.
+The main menu's animated tunnel fills the wider view. The in-game picker lets you switch files with Left and Right, then confirm with A.
+A star marks an existing file. The launcher’s Saves tab chooses the initial highlight.
+Quick launches use temporary saves. To transfer progress, close the game and copy
+the desired Slot-N.sav file between save directories. Use Open folder on desktop.
+Outside RecompLauncher, the launcher imports an existing legacy save into an empty first slot and keeps the original.
+Some scenes only supply graphics for the original 4:3 area. Use 4:3 for those
+scenes. MSAA falls back to a supported sample count.
+
+Vulkan uses up to 16× anisotropic filtering for linearly filtered textures
+that repeat, have mipmaps or request trilinear filtering. Point sampling stays
+unchanged. Set `DREAM_NO_ANISO=1` before launch to disable anisotropy.
+
+The 60 FPS option uses the game's original clock. It inserts an intermediate
+view between consecutive 30 Hz draws and leaves native 60 Hz sequences alone.
+It skips interpolation on detected cuts and when a CPU overlay or framebuffer
+write-back requires a readback. The **Fast preset** disables MSAA and interpolation.
+
+### Android saves
+
+Android keeps three save files in the app’s private files directory. For example, the first slot is stored here.
+
+```text
+Android/data/dev.ch1ppy.sonicshuffle/files/saves/Slot-1.sav
+```
+
+Installing an updated APK over the existing app, including `adb install -r`, keeps app data by
+design, so the save remains. Use **Android Settings → Apps → Sonic Shuffle → Storage → Clear
+storage**, or uninstall the app, to remove it. Clearing storage also removes the copied game
+image, so the launcher will ask for it once again.
+
 ## Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
-| Image rejected | Confirm the USA revision, include every track and prepare the image again. |
+| Image rejected | Check the [disc revision](#supported-discs), include every track and prepare the image again. |
 | Black window or slow rendering | Update your Vulkan driver. Try a lower resolution with MSAA and interpolation disabled. Include launcher logs when reporting a crash. |
-| Room unavailable | Check that everyone uses the same server and build. A local address only works on that host. [Connection checklist](launcher/ONLINE.md#verify-the-setup). |
+| Room unavailable | Check that everyone uses the same server and build. A local address only works on that host. [Connection checklist](launcher/ONLINE.md#troubleshooting). |
 | HD verification failed | Check free space and download both official ZIPs again. The launcher verifies the files against the bundled manifest. |
 
 ## AI Usage & Contribution Policy

@@ -3,6 +3,7 @@
 #include "dream/render/png.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <string_view>
@@ -762,7 +763,7 @@ bool Window::vblank_grid(std::chrono::steady_clock::time_point& vblank,
     using Fn = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
     static const Fn get = [] {
         HMODULE m = LoadLibraryW(L"dwmapi.dll");
-        return m ? reinterpret_cast<Fn>(GetProcAddress(m, "DwmGetCompositionTimingInfo")) : nullptr;
+        return m ? std::bit_cast<Fn>(GetProcAddress(m, "DwmGetCompositionTimingInfo")) : nullptr;
     }();
     static const long long freq = [] {
         LARGE_INTEGER f;
@@ -1107,6 +1108,8 @@ void Window::destroy() {
 // SDL layer rather than beside the binding model: the model stays free of SDL so it can be tested
 // on a runner with no window.
 std::string default_bindings_path() {
+    if (const char* data = std::getenv("RECOMPLAUNCHER_DATA"); data && *data)
+        return std::string(data) + "/cache/bindings.txt";
     char* dir = SDL_GetPrefPath("dream-recomp", "dream-recomp");
     if (!dir)
         return {};

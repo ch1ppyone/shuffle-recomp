@@ -40,10 +40,11 @@ inline void triangle(Mask& m, Point a, Point b, Point c) {
     auto edge=[](Point p, Point q, float y) {
         return p.x+(q.x-p.x)*((y-p.y)/(q.y-p.y));
     };
-    for(int y=std::max(1,int(std::ceil(a.y))); y<H-1 && y<c.y; ++y) {
-        float l=edge(a,c,y), r=y<b.y ? edge(a,b,y) : edge(b,c,y);
+    for(int y=std::max(1,int(std::ceil(a.y))); y<H-1 && float(y)<c.y; ++y) {
+        const float row=float(y);
+        float l=edge(a,c,row), r=row<b.y ? edge(a,b,row) : edge(b,c,row);
         if(l>r) std::swap(l,r);
-        for(int x=std::max(1,int(std::ceil(l))); x<W-1 && x<=r; ++x)
+        for(int x=std::max(1,int(std::ceil(l))); x<W-1 && float(x)<=r; ++x)
             m[y][x]=1;
     }
 }
@@ -90,7 +91,7 @@ inline void cast(Frame& frame, const Ground& g, Polygon p, std::vector<Polygon>&
     for(int row=0;row<H-1;row+=step) {
         p.first=static_cast<uint32_t>(frame.vertices.size());
         for(int x=0;x<W;x+=step) for(int y=row;y<=row+step;y+=step) {
-            float u=(x-12)/14.f+shift, v=(y-10)/12.f;
+            float u=float(x-12)/14.f+shift, v=float(y-10)/12.f;
             float dx=u*g.width, dy=v*g.height;
             float contact=.49f*std::exp(-11*(u*u+v*v)-5*lift);
             float alpha=g.opacity*(contact+.58f*mask[y][x]*(1-.55f*lift));
@@ -127,7 +128,7 @@ inline void apply(Frame& frame) {
         for(int j=0;j<4;++j) { x+=v[j].x; y+=v[j].y; z+=v[j].z; }
         if(!(z>0 && std::isfinite(z) && std::isfinite(x) && std::isfinite(y))) continue;
         grounds.push_back({i,x/4,y/4,z/4,w,h,(az*by-ay*bz)/det,
-                           (ax*bz-az*bx)/det,(v->base>>24)/255.f,{}});
+                           (ax*bz-az*bx)/det,static_cast<float>(v->base>>24)/255.f,{}});
     }
     if(grounds.empty()) return;
     std::vector<Mesh> meshes;
@@ -156,7 +157,7 @@ inline void apply(Frame& frame) {
         for(auto& g:grounds) {
             if(!same_view(list[g.index],m.strips.front())) continue;
             float dx=((m.left+m.right)/2-g.x)/g.width, dy=(g.y-m.bottom)/g.width;
-            float dz=m.sum/m.strips.size()/g.z-1;
+            float dz=m.sum/float(m.strips.size())/g.z-1;
             float size=std::max(m.right-m.left,m.bottom-m.top)/g.width;
             if(size<.32f || size>3 || dy<-.86f || dy>2.7f || std::abs(dx)>.84f) continue;
             float cost=dx*dx+.15f*dy*dy+16*dz*dz;

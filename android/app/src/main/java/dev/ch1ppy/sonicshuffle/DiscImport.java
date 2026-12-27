@@ -7,6 +7,8 @@ import java.util.*;
 import java.util.regex.*;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipEntry;
 
 final class DiscImport {
     static boolean image(String name) {
@@ -64,6 +66,7 @@ final class DiscImport {
     }
 
     static File copy(ContentResolver resolver,File dir,Map<String,Uri> files) throws IOException {
+        boolean archive=files.size()==1 && safeName(files.keySet().iterator().next()).toLowerCase(Locale.ROOT).endsWith(".zip");
         String sheet=null;
         for(String name:files.keySet()) {
             if(image(safeName(name))) {
@@ -71,18 +74,19 @@ final class DiscImport {
                 sheet=name;
             }
         }
-        if(sheet==null) throw new IOException("Select CHD, CDI, GDI or CUE");
+        if(sheet==null && !archive) throw new IOException("Select CHD, CDI, GDI, zipped GDI or CUE");
         File stage=Files.createTempDirectory(dir.toPath(),"disc-").toFile();
         boolean success=false;
         try {
             for(Map.Entry<String,Uri> entry:files.entrySet()) {
                 try(InputStream in=resolver.openInputStream(entry.getValue())) {
                     if(in==null) throw new IOException("Unable to read "+entry.getKey());
-                    Files.copy(in,new File(stage,entry.getKey()).toPath());
+                    if (archive) sheet = unpackGdi(in, stage);
+                    else Files.copy(in,new File(stage,entry.getKey()).toPath());
                 }
             }
             File result=new File(stage,sheet);
-            validate(result);
+            try (DiscReader reader = new DiscReader(result)) { reader.region(); }
             success=true;
             return result;
         } finally {
@@ -92,5 +96,38 @@ final class DiscImport {
                 stage.delete();
             }
         }
+    }
+
+    static String unpackGdi(InputStream source, File stage) throws IOException {
+        String sheet = null;
+        long remaining = 1536L * 1024 * 1024;
+        int count = 0;
+        byte[] buffer = new byte[65536];
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(source))) {
+            for (ZipEntry file; (file = zip.getNextEntry()) != null;) {
+                if (++count > 128) throw new IOException("Too many files in disc ZIP.");
+                if (file.isDirectory()) continue;
+                String path = file.getName();
+                if (path.startsWith("/") || path.contains("\\") || path.contains("../"))
+                    throw new IOException("Invalid disc ZIP path.");
+                String name = safeName(path.substring(path.lastIndexOf('/') + 1));
+                String lower = name.toLowerCase(Locale.ROOT);
+                boolean gdi = lower.endsWith(".gdi");
+                if (gdi) {
+                    if (sheet != null) throw new IOException("Select one GDI per ZIP.");
+                    sheet = name;
+                }
+                boolean track = gdi || lower.endsWith(".bin") || lower.endsWith(".raw");
+                try (OutputStream out = track ? Files.newOutputStream(new File(stage, name).toPath(),
+                         java.nio.file.StandardOpenOption.CREATE_NEW) : null) {
+                    for (int n; (n = zip.read(buffer)) != -1;) {
+                        if ((remaining -= n) < 0) throw new IOException("Disc ZIP is too large.");
+                        if (out != null) out.write(buffer,0,n);
+                    }
+                }
+            }
+        }
+        if (sheet == null) throw new IOException("Select a ZIP with one GDI and its tracks.");
+        return sheet;
     }
 }

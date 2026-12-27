@@ -1,3 +1,5 @@
+/* Modified for Sonic Shuffle Recompiled, 2026-12-26: print error messages literally. */
+/* Modified for Sonic Shuffle Recompiled, 2026-12-27: report failure without blocking a launcher pipe. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,11 +12,7 @@
 void error_exit(long errcode, char *string)
 {
 
-char errmessage[256];
-
-#ifdef _WIN32
-HWND hWnd = NULL;
-#endif
+    const char *errmessage = string;
 
     if (errcode != ERR_GENERIC)
        printf("\n%s: %s\n", string, strerror(errno));  // string is used as Filename
@@ -22,27 +20,24 @@ HWND hWnd = NULL;
     switch(errcode)
           {
           case ERR_OPENIMAGE:
-                   strcpy(errmessage, "File not found\n\nYou may have typed a wrong name or path to source CDI image");
+                   errmessage = "File not found\n\nYou may have typed a wrong name or path to source CDI image";
                    break;
           case ERR_SAVETRACK:
-                   strcpy(errmessage, "Could not save track");
+                   errmessage = "Could not save track";
                    break;
           case ERR_READIMAGE:
-                   strcpy(errmessage, "Error reading image");
+                   errmessage = "Error reading image";
                    break;
           case ERR_PATH:
-                   strcpy(errmessage, "Could not find destination path");
+                   errmessage = "Could not find destination path";
                    break;
-          case ERR_GENERIC:
-          default: strcpy(errmessage, string);          // string is used as Error message
           }
 
 #ifdef _WIN32
-    MessageBoxA(hWnd, errmessage, NULL, MB_OK | MB_ICONERROR);
-    ExitProcess(0);
-#else
-    printf(errmessage);
-    exit(EXIT_FAILURE);
+    if (GetFileType(GetStdHandle(STD_ERROR_HANDLE)) == FILE_TYPE_CHAR)
+        MessageBoxA(NULL, errmessage, NULL, MB_OK | MB_ICONERROR);
 #endif
+    fputs(errmessage, stdout);
+    exit(EXIT_FAILURE);
 
 }

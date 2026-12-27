@@ -1,11 +1,11 @@
 # Local game images and extracted data
 iso/
-extracted/
-game/extracted/
+extracted
 *.chd
 *.gdi
 *.cue
 *.cdi
+*.xdelta
 *.iso
 *.bin
 *.BIN
@@ -20,6 +20,7 @@ game/extracted/
 # Generated translation/build output
 build*/
 generated/
+gen/
 android/app/src/main/assets/data/
 android/app/build/
 android/app/.cxx/
@@ -42,8 +43,29 @@ __pycache__/
 dist-macos/
 .venv-macos/
 
-# Local extracted game data
-/extracted/
-
 # Temporary room relay endpoint for local builds
 /launcher/assets/temporary-server.*
+
+# Local workspace links, quality reports and private profiles
+/References
+graphify-out/
+.pytest_cache/
+.venv/
+/roster/verification/
+*.sav
+*.sav.*
+*.resume
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Local disc-derived compatibility data
+*.sscompat
+*.sslang
+*.raw
+/release/
+/release-win/
+/release-linux/
+jp_boot.inc
+eu_labels.h

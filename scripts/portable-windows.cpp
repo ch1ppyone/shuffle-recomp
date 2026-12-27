@@ -3,8 +3,9 @@
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     wchar_t file[32768];
-    if (!GetModuleFileNameW(nullptr, file, 32768)) return 1;
-    std::wstring dir(file);
+    const DWORD length = GetModuleFileNameW(nullptr, file, ARRAYSIZE(file));
+    if (length == 0 || length == ARRAYSIZE(file)) return 1;
+    std::wstring dir(file, length);
     dir.resize(dir.find_last_of(L"\\/"));
     const auto exe = dir + L"\\runtime\\pythonw.exe";
     std::wstring cmd = L"\"" + exe + L"\" -B \"" + dir + L"\\launcher\\launcher.py\"";
@@ -17,7 +18,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 1;
     }
     CloseHandle(process.hThread);
-    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD status = 1;
+    if (WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &status);
     CloseHandle(process.hProcess);
-    return 0;
+    return static_cast<int>(status);
 }

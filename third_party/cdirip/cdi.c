@@ -1,3 +1,4 @@
+/* Modified for Sonic Shuffle Recompiled, 2026-12-26: read a four-byte mode on LP64. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +18,7 @@ unsigned long ask_type(FILE *fsource, long header_position)
 {
 
 unsigned char filename_length;
-unsigned long track_mode;
+unsigned long track_mode = 0;
 
     fseek(fsource, header_position, SEEK_SET);
     fread(&temp_value, 4, 1, fsource);

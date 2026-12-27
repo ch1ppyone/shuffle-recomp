@@ -2,28 +2,41 @@ plugins {
     id 'com.android.application'
 }
 
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Xlint:deprecation')
+}
+
 // Paths are the same desktop tree, not a copy of it: the Android build compiles the engine, the
 // port sources and the generated game C for arm64-v8a. Override any path with the environment
 // variables used by android/scripts/build_android.sh.
 def rootDir = new File(projectDir, '../..').canonicalPath
 def sdl3Root = System.getenv('SDL3_ANDROID_ROOT') ?: new File(rootDir, '.dreamcomp/android-deps/sdl3').canonicalPath
-def hostTranslate = System.getenv('DREAM_TRANSLATE_TOOL') ?: new File(rootDir, 'build-host/dreamcomp/engine/translator/dream-translate').canonicalPath
+def hostTranslate = System.getenv('DREAM_TRANSLATE_TOOL') ?: new File(rootDir, '.dreamcomp/android-deps/host/dreamcomp/engine/translator/dream-translate').canonicalPath
 def sdkDir = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: "${System.getProperty('user.home')}/Library/Android/sdk"
 def ndkDir = System.getenv('ANDROID_NDK_HOME') ?: new File(sdkDir, 'ndk/28.2.13676358').canonicalPath
-def ndkPrebuilt = new File(ndkDir, 'toolchains/llvm/prebuilt').listFiles().find { it.isDirectory() }
+def ndkPrebuilt = new File(ndkDir, 'toolchains/llvm/prebuilt').listFiles()?.find { it.isDirectory() }
+if (!ndkPrebuilt) throw new GradleException("Missing Android NDK at ${ndkDir}")
+def jobs = (System.getenv('JOBS') ?: '3') as int
+if (jobs < 1) throw new GradleException('JOBS must be positive')
+def deps = new File(rootDir, '.dreamcomp/android-deps')
+def regions = ['Europe', 'Japan'].findAll { System.getenv("SS_${it.toUpperCase(Locale.ROOT)}_SOURCE") }
+def mods = System.getenv('SS_ANDROID_MODS') ? file(System.getenv('SS_ANDROID_MODS')) : null
 def vulkanLib = new File(ndkPrebuilt, 'sysroot/usr/lib/aarch64-linux-android/26/libvulkan.so')
 
 android {
     namespace 'dev.ch1ppy.sonicshuffle'
     compileSdk 35
     ndkVersion '28.2.13676358'
+    buildFeatures {
+        buildConfig true
+    }
 
     defaultConfig {
         applicationId 'dev.ch1ppy.sonicshuffle'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 30004
+        versionName '3.0'
 
         ndk {
             abiFilters 'arm64-v8a'
@@ -32,6 +45,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static',
+                        "-DCMAKE_JOB_POOLS=ndk=${jobs}",
+                        '-DCMAKE_JOB_POOL_COMPILE=ndk',
+                        '-DCMAKE_JOB_POOL_LINK=ndk',
                         '-DANDROID_PLATFORM=android-26',
                         '-DCMAKE_BUILD_TYPE=Release',
                         '-DDREAM_RENDERER=ON',
@@ -51,8 +67,8 @@ android {
     sourceSets.main {
         // SDL3 for Android is copied into this generated directory by copySdl3JniLib. The Java
         // half of SDLActivity lives in app/src/main/java/org/libsdl/app.
-        assets.srcDirs = ["$buildDir/generated/promptAssets"]
-        jniLibs.srcDirs = ["${buildDir}/generated/sdl3JniLibs"]
+        assets.srcDirs = ["$buildDir/generated/gameAssets"]
+        jniLibs.srcDirs = ["$buildDir/generated/jniLibs"]
     }
 
     externalNativeBuild {
@@ -87,30 +103,76 @@ android {
     }
 
     lint {
-        abortOnError = false
+        abortOnError = true
     }
 }
 
-// SDLActivity loads libSDL3.so before libmain.so; every APK must package it. A plain Gradle build
-// would otherwise succeed without it and fail at launch with "libSDL3.so not found".
-def copySdl3 = tasks.register('copySdl3JniLib', Copy) {
-    def sdl3Lib = file("${sdl3Root}/lib/libSDL3.so")
-    doFirst {
-        if (!sdl3Lib.isFile()) {
-            throw new GradleException("libSDL3.so not found at ${sdl3Lib}. Run android/scripts/build_sdl3_android.sh or set SDL3_ANDROID_ROOT.")
+// Copy tasks with missing sources can be skipped as NO-SOURCE before doFirst runs.
+def sdl3Lib = file("${sdl3Root}/lib/libSDL3.so")
+def clients = regions.collect { new File(deps, "${it}/lib/lib${it.toLowerCase(Locale.ROOT)}.so") }
+def compatibility = new File(rootDir, 'launcher/assets/Compatibility')
+def inputsToCheck = clients + regions.collect { new File(deps, "${it}/sonicshuffle.toml") }
+def extras = []
+if (mods) {
+    extras += ['libstation.so', 'START.BIN', 'NativeVS/sonicshuffle.toml',
+               'Language/USA.sslang', 'Language/USA-ru.sslang']
+    for (region in regions) {
+        extras += ["Language/${region}.sslang"]
+        extras += region == 'Japan' ? ['Language/Japan-ru.sslang'] : ['Europe/Language/MESRUS.BIN']
+        inputsToCheck += new File(compatibility, "${region}.sscompat")
+    }
+    inputsToCheck += extras.collect { new File(mods, it) }
+}
+def manifest = file("src/main/assets/data-manifest.txt")
+def gameFiles = manifest.readLines('UTF-8')
+if (gameFiles != ['game/sonicshuffle.toml']) {
+    throw new GradleException("Expected only the disc configuration in ${manifest}")
+}
+def launcherFiles = files("$rootDir/launcher/assets/Prompts.png", "$rootDir/launcher/assets/packs.json",
+                          "$rootDir/launcher/assets/english-font.png")
+
+def checkInputs = tasks.register('checkGameInputs') {
+    doLast {
+        if (!sdl3Lib.isFile() || !sdl3Lib.length()) {
+            throw new GradleException("Missing ${sdl3Lib}. Run android/scripts/build_sdl3_android.sh or set SDL3_ANDROID_ROOT.")
+        }
+        for (def input : inputsToCheck + launcherFiles.files + gameFiles.collect { new File(rootDir, it) }) {
+            if (!input.isFile() || !input.length()) {
+                throw new GradleException("Missing or empty game input: ${input}")
+            }
         }
     }
-    from sdl3Lib
-    into "${buildDir}/generated/sdl3JniLibs/arm64-v8a"
 }
-def copyPrompts = tasks.register('copyPrompts', Sync) {
-    from "$rootDir/launcher/assets/Prompts.png"
-    from "$rootDir/launcher/assets/english-font.png"
-    from "$rootDir/launcher/assets/hd.json"
-    from "$rootDir/game/sonicshuffle.toml"
-    into "$buildDir/generated/promptAssets"
+
+def copySdl3 = tasks.register('copySdl3JniLib', Sync) {
+    dependsOn checkInputs
+    from sdl3Lib, clients
+    if (mods) from new File(mods, 'libstation.so')
+    into "$buildDir/generated/jniLibs/arm64-v8a"
 }
-tasks.named('preBuild') { dependsOn copySdl3, copyPrompts }
+
+// Package exactly the files used to translate this build, never an old assets/data tree.
+def copyGameAssets = tasks.register('copyGameAssets', Sync) {
+    dependsOn checkInputs
+    from launcherFiles, manifest
+    for (region in regions) {
+        from(new File(deps, "${region}/sonicshuffle.toml")) { into region }
+        from(new File(compatibility, "${region}.sscompat")) { into 'Compatibility' }
+    }
+    if (mods) {
+        from(mods) {
+            include extras.findAll { it != 'libstation.so' }
+            include 'Language/Textures-HD/*.png'
+            if (regions.contains('Europe')) include 'Europe/Language/Textures/*.png', 'Europe/Language/Textures-HD/*.png'
+        }
+    }
+    from(rootDir) {
+        include gameFiles
+        into 'data'
+    }
+    into "$buildDir/generated/gameAssets"
+}
+tasks.named('preBuild') { dependsOn copySdl3, copyGameAssets }
 
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

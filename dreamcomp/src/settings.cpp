@@ -20,6 +20,8 @@ std::string trim(const std::string& s) {
 }  // namespace
 
 std::filesystem::path default_config_dir(const std::string& port_id) {
+    if (const char* data = std::getenv("RECOMPLAUNCHER_DATA"); data && *data)
+        return std::filesystem::path(data);
     std::filesystem::path base;
 #if defined(_WIN32)
     if (const char* appdata = std::getenv("APPDATA"))

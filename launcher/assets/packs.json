@@ -1,0 +1,38 @@
+{
+  "AI-Upscale": {
+    "name": "AI-Upscale-3.0.zip",
+    "bytes": 305293555,
+    "count": 6,
+    "sha256": "872db89af62e2ba836a869c839a4128d1669c35386f6556a4f269c28bf44542c"
+  },
+  "Characters": {
+    "name": "Characters-3.0.zip",
+    "bytes": 28134409,
+    "count": 39,
+    "sha256": "43d98c22da5ac91164ea794a6d0a69205d093db4c8a56ad1b02fcdf7d4d65425"
+  },
+  "City-Escape": {
+    "name": "City-Escape-3.0.zip",
+    "bytes": 60036263,
+    "count": 6,
+    "sha256": "d46b7b64b57400d1033576200e50be95de18c3fa1b2f116a5ab54546730cbd72"
+  },
+  "Russian": {
+    "name": "Russian-3.0.zip",
+    "bytes": 61806051,
+    "count": 295,
+    "sha256": "b477a239a21a09a9e2255647f0bbc8a20f357ddadeac43c4535d568d39701c83"
+  },
+  "Station-Square": {
+    "name": "Station-Square-3.0.zip",
+    "bytes": 300834185,
+    "count": 117,
+    "sha256": "c8af6f1ac37fab75e7877fc5b482a2528a6d46892ca698759b1dd1a6b542d93a"
+  },
+  "VS-Modes": {
+    "name": "VS-Modes-3.0.zip",
+    "bytes": 12627007,
+    "count": 14,
+    "sha256": "2c47d79913d135d985267e3b8a6290d338b95f0f516b688532b225d3bd406742"
+  }
+}

@@ -289,8 +289,9 @@ namespace {
 template <typename Start>
 void run_guest_impl(Ctx& c, ::dream::Memory& m, Start start) {
     const std::uint32_t stop_pr = c.pr;
-    std::uint32_t pc = 0;
-    bool resumed = false;
+    // Keep the dispatch state defined across longjmp.
+    volatile std::uint32_t pc = 0;
+    volatile bool resumed = false;
     std::jmp_buf jb;
     std::jmp_buf* const prev_jump = g_fast_jump;
     g_fast_jump = &jb;

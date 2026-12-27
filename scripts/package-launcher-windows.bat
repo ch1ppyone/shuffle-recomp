@@ -1,17 +1,17 @@
 @echo off
 setlocal
 set "ROOT=%~dp0.."
-python -m pip install --upgrade pip
-python -m pip install -r "%ROOT%\launcher\requirements.txt"
-python "%ROOT%\scripts\make-icons.py"
-cmake -S "%ROOT%" -B "%ROOT%\build-win" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_RENDERER=ON -DDREAMCOMP_FRONTEND=OFF -DDREAM_BUILD_TESTS=OFF -DDREAM_WERROR=OFF
-if errorlevel 1 exit /b %errorlevel%
-cmake --build "%ROOT%\build-win" --parallel
-if errorlevel 1 exit /b %errorlevel%
-if "%CDIRIP%"=="" set "CDIRIP=%ROOT%\.deps\cdirip\cdirip.exe"
-if not exist "%CDIRIP%" call "%ROOT%\scripts\build-cdirip.bat"
-if not exist "%CDIRIP%" (
-  echo Build cdirip from third_party\cdirip with the Visual Studio or MinGW compiler first.
-  exit /b 1
+set "BUILD=%ROOT%\build-win"
+if not defined JOBS set "JOBS=3"
+python -m pip install -r "%ROOT%\launcher\requirements.txt" || exit /b 1
+cmake -S "%ROOT%" -B "%BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_RENDERER=ON -DDREAM_BUILD_TESTS=OFF -DDREAM_WERROR=ON || exit /b 1
+cmake --build "%BUILD%" --target sonicshuffle_boot chdr --parallel %JOBS% || exit /b 1
+if not defined CDIRIP (
+  call "%ROOT%\scripts\build-cdirip.bat" || exit /b 1
+  set "CDIRIP=%ROOT%\.deps\cdirip\cdirip.exe"
 )
-python "%ROOT%\launcher\package.py" --game "%ROOT%\build-win\game\sonic-shuffle-recomp.exe" --cdirip "%CDIRIP%" --output "%ROOT%\release-win"
+set "CHDR_DIR=%BUILD%\dreamcomp\engine\third_party\libchdr"
+set "CHDR=%CHDR_DIR%\chdr.dll"
+if not exist "%CHDR%" set "CHDR=%CHDR_DIR%\libchdr.dll"
+python "%ROOT%\launcher\package.py" --game "%BUILD%\game\sonic-shuffle-recomp.exe" --libchdr "%CHDR%" --cdirip "%CDIRIP%" --output "%ROOT%\release-win" %*
+exit /b %errorlevel%

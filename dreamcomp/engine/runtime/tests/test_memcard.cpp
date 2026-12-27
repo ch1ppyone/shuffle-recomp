@@ -176,12 +176,25 @@ TEST_CASE("Shuffle slots round-trip one file and reject corrupt data") {
     slot[2] = static_cast<char>(199);
     slot.replace(4, 12, "SSHUFFLE.DAT");
     slot[24] = 4;
-    slot.replace(32, 16, "SONIC   SHUFFLE ");
     slot[96] = 1;
-    slot[102] = static_cast<char>(228);
-    slot[103] = static_cast<char>(91);
     slot[104] = static_cast<char>(208);
     slot[105] = 3;
+    SUBCASE("USA and Europe") {
+        slot.replace(32, 16, "SONIC   SHUFFLE ");
+        slot.replace(102, 2, "\xe4\x5b");
+    }
+    SUBCASE("Japan") {
+        slot.replace(32, 16, "\xbf\xc6\xaf\xb8    \xbc\xac\xaf\xcc\xd9   ");
+        slot.replace(102, 2, "\x2b\xcc");
+    }
+    SUBCASE("unknown title with a valid CRC") {
+        slot.replace(32, 16, "SONIC   SHUFFLE?");
+        slot.replace(102, 2, "\xdc\xb3");
+        std::ofstream(path, std::ios::binary) << slot;
+        CHECK_FALSE(card.open_shuffle_save(path));
+        CHECK_FALSE(card.save());
+        return;
+    }
     std::ofstream(path, std::ios::binary) << slot;
     REQUIRE(card.open_shuffle_save(path));
     CHECK(le16(card.image(), kFat + 199 * 2) == 198);

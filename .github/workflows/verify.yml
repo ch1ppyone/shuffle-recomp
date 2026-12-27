@@ -1,22 +1,43 @@
 name: Verify
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
-  source-audit:
+  server:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check distribution contents
+        with:
+          persist-credentials: false
+      - run: docker compose -f server/compose.yaml config -q
+      - run: python3 -m compileall -q launcher scripts
+  verify:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audit sources and synthetic fixtures
+        run: python scripts/check_source.py
+      - name: Install test dependencies
+        run: python -m pip install pytest pycdlib 'PyQt6>=6.7,<7'
+      - name: Build and test without a game disc
         run: |
-          if git ls-files | grep -Eiv '^dreamcomp/engine/tests/sh4/' | grep -Ei '\.(chd|gdi|cdi|cue|iso|bin|pvr|pvm|sfd|vmu|sav)$|(^|/)extracted/|temporary-server[.]'; then
-            exit 1
-          fi
-          python3 -m compileall -q launcher scripts
-          docker compose -f server/compose.yaml config -q
-      - name: Run launcher and relay tests
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DDREAM_BUILD_TESTS=ON \
+            -DDREAM_WERROR=ON -DDREAM_RENDERER=OFF -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --build build --parallel 3
+          ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Test setup, packaging and launcher
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-pyqt6 python3-pyqt6.qtwebsockets
           bash scripts/build-cdirip.sh
-          /usr/bin/python3 -m unittest launcher.test_cdi launcher.test_profiles launcher.test_handheld launcher.test_online
+          python -B -m unittest -v scripts/test_release_archive.py scripts/test_check_source.py launcher/test_*.py

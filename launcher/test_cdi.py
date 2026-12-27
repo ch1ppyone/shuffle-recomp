@@ -4,6 +4,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from launcher import launcher
@@ -31,6 +32,8 @@ class Conversion(unittest.TestCase):
         self.root = Path(tmp.name)
         self.source = self.root / "sample.cdi"
         self.source.write_bytes(synthetic_cdi())
+        # This small DiscJuggler fixture has a track table but no retail boot program.
+        self.enterContext(patch.object(launcher, "identify", return_value="USA"))
         data = patch.object(launcher, "data_dir", return_value=self.root)
         data.start()
         self.addCleanup(data.stop)
@@ -41,6 +44,89 @@ class Conversion(unittest.TestCase):
             self.assertTrue(Model.validate_image(self.source)[0])
         self.source.write_bytes(b"CDI" + bytes(80))
         self.assertFalse(Model.validate_image(self.source)[0])
+
+    def test_bad_settings_and_manifest(self):
+        for bad in ("null", "[]", "123", '"old"', "{"):
+            launcher.settings_file().write_text(bad)
+            Model.manifest_path().write_text(bad)
+            self.assertEqual(Model.load_manifest(), {})
+            self.assertEqual(Model().deadzone, 20)
+        launcher.settings_file().write_text('{"slot": 7, "volume": null, "bindings": [], "music": 35}')
+        settings = Model().data
+        self.assertNotIn("slot", settings)
+        self.assertNotIn("volume", settings)
+        self.assertEqual(settings["music"], 35)
+
+    def test_interrupted_settings_write_preserves_previous_file(self):
+        model = Model()
+        model.save_settings("first", {"music": 35})
+        with patch.object(Path, "replace", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                model.save_settings("second", {"music": 77})
+        data = Model().data
+        self.assertEqual((data["disc"], data["music"]), ("first", 35))
+
+    def test_bad_mod_paths_do_not_discard_valid_settings(self):
+        launcher.settings_file().write_text(
+            '{"station_folder": ["old"], "russian_folder": 5, "city_folder": "bad\\u0000path", '
+            '"upscale_folder": {}, "characters_folder": "Heroes", "slot": 2}'
+        )
+        data = Model().data
+        self.assertEqual((data['characters_folder'], data['slot']), ('Heroes', 2))
+        for key in ('station_folder', 'russian_folder', 'city_folder', 'upscale_folder'):
+            self.assertNotIn(key, data)
+
+    def test_zip_tracks_survive_switching_images(self):
+        image = self.root / 'Japanese dump.zip'
+        with zipfile.ZipFile(image, 'w') as archive:
+            archive.writestr('game.gdi', '1\n1 45000 4 2048 track.bin 0\n')
+            archive.writestr('track.bin', bytes(2048))
+        with patch.object(launcher, 'identify', return_value='Japan'):
+            jp = Model.prepare_image(image)
+        self.assertEqual(jp['region'], 'Japan')
+        self.assertEqual(Path(jp['prepared_path']).name, 'disc.gdi')
+        second = self.root / 'disc.chd'
+        second.write_bytes(b'MComprHD' + bytes(7) + b'\5')
+        self.assertEqual(Model.prepare_image(second)['region'], 'USA')
+        with patch.object(launcher, 'unpack_gdi', side_effect=AssertionError):
+            self.assertEqual(Model.prepare_image(image), jp)
+        (Path(jp['cache_dir']) / 'track01.bin').unlink()
+        self.assertIsNone(Model.prepared_for(image))
+
+    def test_rebuild_keeps_working_disc_until_success(self):
+        helper = Model.cdirip() or launcher.app_dir() / ".deps/cdirip/cdirip"
+        if not helper.is_file():
+            self.skipTest("build cdirip first")
+        with patch.object(Model, "cdirip", return_value=helper):
+            old = Model.prepare_image(self.source)
+            with patch.object(Model, "cdirip", return_value=None):
+                self.assertEqual(Model.prepare_image(self.source), old)
+                with self.assertRaises(FileNotFoundError):
+                    Model.prepare_image(self.source, rebuild=True)
+            with patch.object(Model, "save_manifest", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    Model.prepare_image(self.source, rebuild=True)
+            self.assertEqual(Model.prepared_for(self.source), old)
+            self.assertEqual(list(Model.image_cache().iterdir()), [Path(old["cache_dir"])])
+            new = Model.prepare_image(self.source, rebuild=True)
+            self.assertNotEqual(new["cache_dir"], old["cache_dir"])
+            self.assertFalse(Path(old["cache_dir"]).exists())
+            self.assertEqual(Model.prepared_for(self.source), new)
+
+    def test_unrelated_folder_is_never_a_cache(self):
+        helper = Model.cdirip() or launcher.app_dir() / ".deps/cdirip/cdirip"
+        if not helper.is_file():
+            self.skipTest("build cdirip first")
+        with patch.object(Model, "cdirip", return_value=helper):
+            result = Model.prepare_image(self.source)
+            other = Model.image_cache() / "mine"
+            other.mkdir()
+            keep = other / "save.dat"
+            keep.write_bytes(b"keep")
+            Model.save_manifest(dict(result, cache_dir=str(other)))
+            self.assertIsNone(Model.prepared_for(self.source))
+            Model.prepare_image(self.source, rebuild=True)
+            self.assertEqual(keep.read_bytes(), b"keep")
 
     def test_native_converter_and_cache(self):
         helper = Model.cdirip() or launcher.app_dir() / ".deps/cdirip/cdirip"
@@ -73,6 +159,21 @@ class Conversion(unittest.TestCase):
             self.assertEqual(lines[0], "2")
             self.assertEqual([int(line.split()[1]) for line in lines[1:]], [0, 45000])
 
+    def test_invalid_track_returns_failure_without_a_dialog(self):
+        helper = Model.cdirip()
+        if not helper:
+            self.skipTest("build cdirip first")
+        damaged = bytearray(synthetic_cdi())
+        damaged[4 * 2048 + 8] ^= 1  # invalidate the first track marker
+        self.source.write_bytes(damaged)
+        job = subprocess.run(
+            [str(helper.resolve()), self.source.name, ".", "-iso", "-raw", "-full"],
+            cwd=self.root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=15,
+        )
+        self.assertNotEqual(job.returncode, 0)
+        self.assertIn(b"Could not find the track start mark", job.stdout)
+
     def test_partial_conversion(self):
         for code, length in ((1, 2352), (0, 0), (0, 47)):
             def convert(cmd, **kwargs):
@@ -87,4 +188,4 @@ class Conversion(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     Model.prepare_image(self.source)
                 self.assertIsNone(Model.prepared_for(self.source))
-                self.assertFalse(list((self.root / "images").iterdir()))
+                self.assertFalse(list(Model.image_cache().iterdir()))

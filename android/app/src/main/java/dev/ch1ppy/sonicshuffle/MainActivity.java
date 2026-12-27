@@ -2,7 +2,6 @@ package dev.ch1ppy.sonicshuffle;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -17,6 +16,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -29,8 +29,15 @@ import java.io.InputStreamReader;
 import java.io.BufferedReader;
 import java.util.Locale;
 
+/**
+ * Launcher and first-run setup.
+ *
+ * The native runtime reads the boot file and overlays from the selected disc.
+ * A separate config directory prevents older builds' loose files overriding that disc.
+ */
 public class MainActivity extends Activity {
     private static final String TAG = "SonicShuffle";
+    static final String CONFIG_DIR = "regional";
     private static final int PICK_DISC = 100;
     static final String PREFS = "sonicshuffle";
 
@@ -45,10 +52,55 @@ public class MainActivity extends Activity {
 
     private File isoDir;
     private File savesDir;
-    SharedPreferences prefs;
+    private SharedPreferences prefs;
     private TextView status;
     private Button play;
-    private boolean extracting;
+    private AlertDialog progress;
+    private boolean resumed;
+    private Runnable pendingResult;
+    private Mods mods;
+    private Button modsButton;
+    private Button online;
+    private String region;
+    private String checkedDisc;
+    private boolean supportsOnline;
+    static final int LANGUAGE_REQUEST = 102;
+
+    String region() { return region; }
+
+    private File activeSaves() {
+        File local=region==null || region.equals("USA") ? savesDir : new File(savesDir,region);
+        return mods==null ? local : mods.saves(local);
+    }
+
+    // Detect copied images and legacy installations too. Never infer the region from the filename.
+    private void checkDisc(File disc, String key) {
+        region = null;
+        checkedDisc = key;
+        new Thread(() -> {
+            try (DiscReader reader = new DiscReader(disc)) {
+                String detected = reader.region();
+                if (!"USA".equals(detected) && (mods==null || !new File(getApplicationInfo().nativeLibraryDir,
+                        "lib" + detected.toLowerCase(Locale.ROOT) + ".so").isFile()))
+                    throw new IOException("Missing " + detected + " game client.");
+                String[] patches=getAssets().list("Compatibility");
+                boolean canJoin="USA".equals(detected) || (patches!=null &&
+                        java.util.Arrays.asList(patches).contains(detected+".sscompat"));
+                runOnUiThread(() -> {
+                    if (!key.equals(checkedDisc) || isDestroyed()) return;
+                    region = detected;
+                    supportsOnline = canJoin;
+                    refreshStatus();
+                });
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (!key.equals(checkedDisc) || isDestroyed()) return;
+                    status.setText(e.getMessage());
+                    if (resumed) showDiscError(e.getMessage());
+                });
+            }
+        }, "check-disc").start();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,7 +109,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         sBase = getExternalFilesDir(null);
         if (sBase == null) sBase = getFilesDir();
-        sData = new File(sBase, "data");
+        sData = new File(sBase, CONFIG_DIR);
         isoDir = new File(sBase, "iso");
         savesDir = new File(sBase, "saves");
         //noinspection ResultOfMethodCallIgnored
@@ -67,37 +119,79 @@ public class MainActivity extends Activity {
 
         try { SaveSlots.migrate(savesDir); }
         catch (IOException e) { Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show(); }
-        sConfig = new File(sData, "native/sonicshuffle.toml");
+        sConfig = new File(sData, "game/sonicshuffle.toml");
 
-        // Show the launcher immediately. The user must be able to choose an image before the
-        // first game-data extraction; extraction is started only when Launch Game is pressed.
+        // The regional launch path also handles an unmodified disc without libstation.
+        try {mods=new Mods(this,prefs,this::refreshStatus);}
+        catch(IOException e) {Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
         showLauncher();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (status != null) refreshStatus();
+        Runnable result = pendingResult;
+        pendingResult = null;
+        if (result != null && !isFinishing()) result.run();
     }
 
-    private void extractBundledData() {
-        extracting = true;
-        ProgressDialog dialog = new ProgressDialog(this);
-        dialog.setMessage("Preparing game settings…");
-        dialog.setCancelable(false);
-        dialog.show();
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (progress != null) progress.dismiss();
+        progress = null;
+        pendingResult = null;
+        super.onDestroy();
+    }
+
+    AlertDialog showProgress(int title, int message) {
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setMessage(message).setCancelable(false);
+        if (title != 0) dialog.setTitle(title);
+        ProgressBar spinner = new ProgressBar(dialog.getContext());
+        spinner.setIndeterminate(true);
+        spinner.setPadding(0, 0, 0, dp(16));
+        progress = dialog.setView(spinner).show();
+        return progress;
+    }
+
+    void finishProgress(AlertDialog dialog, Runnable result) {
+        runOnUiThread(() -> {
+            if (progress != dialog) return;
+            dialog.dismiss();
+            progress = null;
+            if (isFinishing() || isDestroyed()) return;
+            // A background import may finish while another app is in front.
+            if (resumed) result.run();
+            else pendingResult = result;
+        });
+    }
+
+    private boolean bundledDataReady() {
+        return prefs.getInt("dataVersion", -1) == BuildConfig.VERSION_CODE
+                && sConfig.isFile() && sConfig.length()>0;
+    }
+
+    private void extractBundledData(Runnable onReady) {
+        AlertDialog dialog = showProgress(0, R.string.extracting_data);
         new Thread(() -> {
             String error = null;
             try {
+                // Retry writing the config after an interrupted install.
+                prefs.edit().remove("dataVersion").apply();
                 extractBundledFiles();
+                prefs.edit().putInt("dataVersion", BuildConfig.VERSION_CODE).apply();
             } catch (IOException e) {
                 Log.e(TAG, "asset extraction failed", e);
-                error = e.getMessage();
+                error = e.toString();
             }
             final String message = error;
-            runOnUiThread(() -> {
-                dialog.dismiss();
-                extracting = false;
+            finishProgress(dialog, () -> {
                 if (message != null) {
                     new AlertDialog.Builder(this)
                             .setTitle("Error")
@@ -105,17 +199,26 @@ public class MainActivity extends Activity {
                             .setPositiveButton("Close", (d, w) -> finish())
                             .show();
                 } else {
-                    showLauncher();
+                    refreshStatus();
+                    if (bundledDataReady()) onReady.run();
+                    else Toast.makeText(this,"Missing game data after extraction.",Toast.LENGTH_LONG).show();
                 }
             });
         }, "extract-assets").start();
     }
 
     private void extractBundledFiles() throws IOException {
-        copyAssetFile("sonicshuffle.toml",sConfig);
+        try (BufferedReader manifest = new BufferedReader(new InputStreamReader(
+                getAssets().open("data-manifest.txt")))) {
+            String relativePath;
+            while ((relativePath = manifest.readLine()) != null) {
+                if (relativePath.isEmpty()) continue;
+                copyAssetFile("data/" + relativePath, new File(sData, relativePath));
+            }
+        }
     }
 
-    private void copyAssetFile(String assetPath, File target) throws IOException {
+    void copyAssetFile(String assetPath, File target) throws IOException {
         File parent = target.getParentFile();
         if (parent != null) //noinspection ResultOfMethodCallIgnored
             parent.mkdirs();
@@ -139,7 +242,9 @@ public class MainActivity extends Activity {
             new int[]{0xff183c69,0xff081733}));
         shell.setPadding(dp(18),dp(10),dp(18),dp(10));
         android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.shuffle_logo);
+        try (InputStream input=getResources().openRawResource(R.raw.shuffle_logo)) {
+            logo.setImageBitmap(android.graphics.BitmapFactory.decodeStream(input));
+        } catch (IOException e) { Log.w(TAG,"Cannot display logo",e); }
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         LinearLayout left=new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
@@ -147,7 +252,7 @@ public class MainActivity extends Activity {
         shell.addView(left, new LinearLayout.LayoutParams(0,-1,0.38f));
         left.addView(logo,new LinearLayout.LayoutParams(-1,0,1));
         Button settings=new Button(this);
-        settings.setText("Settings");
+        settings.setText(R.string.settings);
         settings.setTextColor(0xff081733);
         settings.setAllCaps(false);
         settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff78eaff));
@@ -157,6 +262,17 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         shell.addView(scroll,new LinearLayout.LayoutParams(0,-1,0.62f));
+        // Stack the launcher panels in a narrow window without recreating the running activity.
+        shell.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            boolean narrow = r-l < b-t;
+            int orientation = narrow ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL;
+            if (shell.getOrientation() == orientation) return;
+            shell.setOrientation(orientation);
+            left.setLayoutParams(narrow ? new LinearLayout.LayoutParams(-1,0,.32f)
+                                        : new LinearLayout.LayoutParams(0,-1,.38f));
+            scroll.setLayoutParams(narrow ? new LinearLayout.LayoutParams(-1,0,.68f)
+                                          : new LinearLayout.LayoutParams(0,-1,.62f));
+        });
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_VERTICAL);
@@ -178,12 +294,20 @@ public class MainActivity extends Activity {
         }
         root.addView(row);
         android.widget.CheckBox logoOption = new android.widget.CheckBox(this);
-        logoOption.setText("Recompiled logo");
+        logoOption.setText(R.string.recompiled_logo);
         logoOption.setTextColor(0xffd0e0f6);
         logoOption.setChecked(prefs.getBoolean("recompiledLogo",true));
         logoOption.setOnCheckedChangeListener((button, checked) ->
                 prefs.edit().putBoolean("recompiledLogo",checked).apply());
         root.addView(logoOption);
+        if(mods!=null && mods.available) {
+            modsButton=new Button(this);
+            modsButton.setAllCaps(false);
+            modsButton.setOnClickListener(v->mods.show());
+            modsButton.setTextColor(0xff081733);
+            modsButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff78eaff));
+            left.addView(modsButton,1,new LinearLayout.LayoutParams(-1,dp(48)));
+        }
 
         status = new TextView(this);
         status.setTextColor(Color.rgb(210, 220, 240));
@@ -192,7 +316,7 @@ public class MainActivity extends Activity {
         root.addView(status);
 
         play = new Button(this);
-        play.setText("Launch Game");
+        play.setText(R.string.launch_game);
         play.setTextSize(18);
         play.setAllCaps(false);
         play.setTextColor(0xff081733);
@@ -200,29 +324,30 @@ public class MainActivity extends Activity {
         play.setOnClickListener(v -> startGame());
         LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        playParams.bottomMargin = dp(18);
+        playParams.bottomMargin = dp(2);
         root.addView(play, playParams);
-        Button online = new Button(this);
-        online.setText("Online Versus   •   Join Room");
+        online = new Button(this);
+        online.setText(R.string.join_room);
         online.setAllCaps(false);
         online.setTextColor(0xff081733);
         online.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff69ebff));
         online.setOnClickListener(v -> joinRoom());
-        root.addView(online, new LinearLayout.LayoutParams(-1,-2));
+
 
         Button pick = new Button(this);
-        pick.setText("Select Disc   ·   CHD / GDI / CUE / CDI");
+        pick.setText(R.string.select_disc);
         pick.setAllCaps(false);
         pick.setTextColor(0xffffce52);
         pick.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff203d65));
         pick.setOnClickListener(v -> pickDisc());
         LinearLayout.LayoutParams pickParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        pickParams.topMargin = dp(18);
+        pickParams.topMargin = dp(2);
         root.addView(pick, pickParams);
+        root.addView(online,new LinearLayout.LayoutParams(-1,-2));
 
         TextView hint = new TextView(this);
-        hint.setText("For GDI or CUE, select the sheet and all track files together.");
+        hint.setText(R.string.disc_hint);
         hint.setTextColor(Color.rgb(130, 150, 180));
         hint.setTextSize(11);
         hint.setPadding(0, dp(18), 0, 0);
@@ -235,28 +360,45 @@ public class MainActivity extends Activity {
 
     private void refreshStatus() {
         if (status == null || play == null) return;
+        File disc = findDisc();
+        if (disc == null) {
+            checkedDisc = region = null;
+        } else {
+            String key = disc.getAbsolutePath() + ":" + disc.length() + ":" + disc.lastModified();
+            if (!key.equals(checkedDisc)) {
+                status.setText(R.string.importing_disc);
+                checkDisc(disc, key);
+            }
+        }
+        online.setEnabled(disc!=null && region!=null && supportsOnline);
+        File directory=activeSaves();
+        if(modsButton!=null) {
+            int count=mods.selection().replace("H","").length();
+            modsButton.setText(count > 0 ? getString(R.string.mods_enabled, count)
+                    : getString(R.string.mods_import));
+        }
         for (int i=0;i<3;i++) {
             boolean active = i+1 == prefs.getInt("slot",1);
-            boolean filled = new File(savesDir,"Slot-"+(i+1)+".sav").isFile();
-            slots[i].setText("File "+(i+1)+"\n"+(filled ? "Saved" : "New"));
+            boolean filled = new File(directory,"Slot-"+(i+1)+".sav").isFile();
+            slots[i].setText(getString(filled ? R.string.slot_saved : R.string.slot_new, i + 1));
             slots[i].setTextColor(active ? 0xffffce52 : 0xffd0e0f6);
             slots[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 active ? 0xff305687 : 0xff192f51));
         }
-        File disc = findDisc();
         if (disc == null) {
-            status.setText("No game image selected.\nSelect your game image to continue.");
+            status.setText(R.string.disc_missing);
             play.setEnabled(false);
-        } else if (!sConfig.isFile()) {
-            status.setText("Game image: " + disc.getName() + "\nReady to prepare on launch.");
+        } else if (region == null) {
+            play.setEnabled(false);
+        } else if (!bundledDataReady()) {
+            status.setText(getString(R.string.disc_prepare, region + " · " + disc.getName()));
             play.setEnabled(true);
         } else {
-            status.setText("Game image: " + disc.getName() + "\nReady to play.");
+            status.setText(getString(R.string.disc_ready, region + " · " + disc.getName()));
             play.setEnabled(true);
         }
     }
 
-    static volatile Crossplay session;
     private EditText field(LinearLayout form, String label, String value) {
         EditText field = new EditText(this);
         field.setHint(label);
@@ -269,8 +411,12 @@ public class MainActivity extends Activity {
     }
 
     private void joinRoom() {
-        if (findDisc()==null || !sConfig.isFile()) {
-            startGame();
+        if (findDisc() == null) {
+            pickDisc();
+            return;
+        }
+        if (!bundledDataReady()) {
+            extractBundledData(this::joinRoom);
             return;
         }
         LinearLayout form = new LinearLayout(this);
@@ -279,65 +425,59 @@ public class MainActivity extends Activity {
         EditText code = field(form,"Room code","");
         EditText name = field(form,"Nickname",prefs.getString("nickname","Android"));
         EditText server = field(form,"Server (wss:// or LAN ws://)",prefs.getString("relay",""));
+        String active=mods==null ? "" : mods.selection();
+        TextView info=new TextView(this);
+        info.setText(active.isEmpty() ? "Original game" : "Enabled mods: "+mods.names(active)+"\nAll players must have the same mods.");
+        form.addView(info);
         new AlertDialog.Builder(this).setTitle("Join a new Versus match").setView(form)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Join & Ready",(d,w) -> {
                 String address=server.getText().toString().trim();
                 String nick=name.getText().toString().trim();
-                AlertDialog waiting = new AlertDialog.Builder(this).setTitle("Online Versus")
-                        .setMessage("Connecting…").setNegativeButton("Leave", (a,b)->a.cancel()).create();
-                waiting.setOnCancelListener(a -> {
-                    if (session!=null) session.stop("Left room");
-                    session=null;
-                });
+                String room=code.getText().toString().trim().toUpperCase(Locale.ROOT);
                 try {
-                    session=new Crossplay(address,code.getText().toString().trim().toUpperCase(Locale.ROOT),
-                        nick,new Crossplay.Lobby() {
-                            public void status(String msg) {
-                                runOnUiThread(() -> waiting.setMessage(msg));
-                            }
-                            public void launch() {
-                                runOnUiThread(() -> {
-                                    if (!waiting.isShowing() || isFinishing() || session==null) return;
-                                    waiting.dismiss();
-                                    startGame();
-                                });
-                            }
-                        });
-                    prefs.edit().putString("relay",address).putString("nickname",nick).apply();
-                    waiting.show();
+                    Crossplay.validate(address,room,nick);
                 } catch (IllegalArgumentException ex) {
                     Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show();
+                    return;
                 }
+                prefs.edit().putString("relay",address).putString("nickname",nick).apply();
+                startGame(new Intent(this,RoomActivity.class).putExtra("address",address)
+                        .putExtra("nickname",nick).putExtra("room",room));
             }).show();
     }
 
-    private void startGame() {
+    private void startGame() { startGame(null); }
+
+    private void startGame(Intent lobby) {
+        if (progress != null || isFinishing() || isDestroyed()) return;
         File disc = findDisc();
         if (disc == null) {
             pickDisc();
             return;
         }
-        if (!sConfig.isFile()) {
-            if (!extracting) extractBundledData();
+        if (!bundledDataReady()) {
+            extractBundledData(() -> startGame(lobby));
             return;
         }
         sDisc = disc;
         try {
             int slot=prefs.getInt("slot",1);
-            if (session!=null) {
+            if (lobby!=null) {
                 sSave=new File(getCacheDir(),"Online.sav");
                 java.nio.file.Files.deleteIfExists(sSave.toPath());
             } else {
-                if (slot==1) SaveSlots.migrate(savesDir);
-                sSave = SaveSlots.prepare(savesDir,slot);
+                File active=activeSaves();
+                java.nio.file.Files.createDirectories(active.toPath());
+                if (slot==1 && active.equals(savesDir)) SaveSlots.migrate(savesDir);
+                sSave = SaveSlots.prepare(active,slot);
             }
             copyAssetFile("Prompts.png",new File(sBase,"Prompts.png"));
             copyAssetFile("english-font.png",new File(sData,"english-font.png"));
             sLogo = null;
             if (prefs.getBoolean("recompiledLogo",true)) {
                 File png = new File(sData,"wordmark.png");
-                try (InputStream input = getResources().openRawResource(R.drawable.shuffle_logo)) {
+                try (InputStream input = getResources().openRawResource(R.raw.shuffle_logo)) {
                     java.nio.file.Files.copy(input, png.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     sLogo = png;
                 } catch (IOException e) {
@@ -349,7 +489,18 @@ public class MainActivity extends Activity {
             return;
         }
 
-        startActivity(new Intent(this, GameActivity.class));
+        if (mods!=null && (!"USA".equals(region) || !mods.selection().isEmpty())) {
+            mods.launch(lobby);
+        } else if (lobby!=null) {
+            startActivity(gameIntent(lobby,disc,sConfig).putExtra("mods","").putExtra("root",getCacheDir().getAbsolutePath()));
+        } else startActivity(new Intent(this, GameActivity.class));
+    }
+
+    Intent gameIntent(Intent lobby, File disc, File config) {
+        Intent game=lobby==null ? new Intent(this,ModActivity.class) : lobby;
+        return game.putExtra("save",sSave.getAbsolutePath()).putExtra("disc",disc.getAbsolutePath())
+                .putExtra("base",sBase.getAbsolutePath()).putExtra("config",config.getAbsolutePath())
+                .putExtra("region",region).putExtra("logo",sLogo!=null);
     }
 
     private File findDisc() {
@@ -372,8 +523,28 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==HdPack.PICK && resultCode==RESULT_OK && data!=null) {
-            HdPack.install(this, data);
+        if (progress != null || isFinishing() || isDestroyed()) return;
+        if (requestCode == LANGUAGE_REQUEST && (resultCode == 78 || resultCode == 79)
+                && sSave != null && sDisc != null && sDisc.equals(findDisc()) && region != null) {
+            try {
+                SaveSlots.language(sSave, resultCode == 79);
+                // SDL caches state until the previous client process has actually exited.
+                AlertDialog dialog=showProgress(R.string.mods_title,R.string.preparing_mods);
+                Runnable reload=() -> finishProgress(dialog,this::startGame);
+                android.os.IBinder client=data==null || data.getExtras()==null ? null : data.getExtras().getBinder("client");
+                if (client==null) reload.run();
+                else try {
+                    client.linkToDeath(reload::run,0);
+                } catch (android.os.RemoteException exited) {
+                    reload.run();
+                }
+            } catch (IOException e) {
+                Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if(requestCode==Mods.PICK_ZIP && mods!=null && resultCode==RESULT_OK && data!=null && data.getData()!=null) {
+            mods.install(data.getData());
             return;
         }
         if(requestCode!=PICK_DISC || resultCode!=RESULT_OK || data==null) return;
@@ -383,23 +554,31 @@ public class MainActivity extends Activity {
             Uri uri=items==null?data.getData():items.getItemAt(i).getUri();
             if(uri==null) return;
             if(files.put(displayName(uri),uri)!=null){
-                Toast.makeText(this,"Duplicate track name",Toast.LENGTH_LONG).show();
+                showDiscError(getString(R.string.disc_duplicate_track));
                 return;
             }
         }
-        ProgressDialog dialog=new ProgressDialog(this);
-        dialog.setMessage("Importing disc and checking tracks…");
-        dialog.setCancelable(false);
-        dialog.show();
+        AlertDialog dialog = showProgress(0, R.string.importing_disc);
         new Thread(()->{
             try {
                 File image=DiscImport.copy(getContentResolver(),isoDir,files);
                 prefs.edit().putString("disc_name",image.getParentFile().getName()+"/"+image.getName()).apply();
-                runOnUiThread(this::refreshStatus);
+                finishProgress(dialog, this::refreshStatus);
             } catch(IOException | RuntimeException e) {
-                runOnUiThread(()->Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show());
-            } finally { runOnUiThread(dialog::dismiss); }
+                finishProgress(dialog, () -> showDiscError(e.getMessage()));
+            }
         },"import-disc").start();
+    }
+
+    private void showDiscError(String reason) {
+        String message = getString(R.string.disc_missing);
+        if (reason != null && !reason.isEmpty()) message = reason + "\n\n" + message;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.disc_import_error)
+                .setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.disc_retry, (dialog, which) -> pickDisc())
+                .show();
     }
 
     private String displayName(Uri uri) {

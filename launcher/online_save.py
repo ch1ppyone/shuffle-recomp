@@ -91,7 +91,14 @@ class Saves:
                 data = journal[(end-CHECK_INTERVAL)*self.stride:end*self.stride]
                 value = digest if end==frame else 0
                 key = fingerprint(prev,end,data)
-                db.execute('INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?,?,?,?)',
+                # Restore the journal even if an old block was damaged. An intermediate
+                # block must retain any timestamp and digest verified before the resume.
+                db.execute('''INSERT INTO checkpoints VALUES(?,?,?,?,?,?,?)
+                              ON CONFLICT(id) DO UPDATE SET
+                                  game=excluded.game, frame=excluded.frame,
+                                  prev=excluded.prev, data=excluded.data,
+                                  digest=CASE WHEN excluded.saved>0 THEN excluded.digest ELSE digest END,
+                                  saved=CASE WHEN excluded.saved>0 THEN excluded.saved ELSE saved END''',
                            (key,self.game,end,prev,str(value),data,time.time_ns() if end==frame else 0))
                 prev = key
         self.head,self.frame = prev,frame

@@ -1,4 +1,4 @@
-"""Portable save slots for the USA build. Keep the original media read-only."""
+"""Portable save slots for each disc region. Keep the original media read-only."""
 import binascii
 import datetime
 import os
@@ -6,9 +6,14 @@ from pathlib import Path
 import tempfile
 
 
-def validate(data):
+# The Japanese VMU title uses half-width katakana, including the small ッ.
+_JP_TITLE = bytes.fromhex("bfc6afb820202020bcacafccd9202020")
+
+
+def validate(data, region='USA'):
+    title = _JP_TITLE if region == 'Japan' else b'SONIC   SHUFFLE '
     if (len(data) != 2080 or data[0] != 0x33 or data[4:16] != b'SSHUFFLE.DAT'
-            or data[24:28] != bytes([4, 0, 0, 0]) or data[32:48] != b'SONIC   SHUFFLE '
+            or data[24:28] != bytes([4, 0, 0, 0]) or data[32:48] != title
             or data[96:98] != b'\1\0' or data[100:102] != bytes(2)
             or data[104:108] != bytes([208, 3, 0, 0])
             or binascii.crc_hqx(data[32:102] + bytes(2) + data[104:1648], 0)
@@ -18,18 +23,19 @@ def validate(data):
 
 def publish(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        name = Path(tmp.name)
-        try:
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    name = Path(tmp.name)
+    try:
+        with tmp:
             tmp.write(data)
-            tmp.close()
-            name.replace(path)
-        finally:
-            name.unlink(missing_ok=True)
+        name.replace(path)
+    finally:
+        name.unlink(missing_ok=True)
 
 
 class Slots:
-    def __init__(self, root):
+    def __init__(self, root, *, region="USA"):
+        self.region = region
         self.root = Path(root)
 
     def file(self, slot):
@@ -60,22 +66,28 @@ class Slots:
                 block = int.from_bytes(raw[pos:pos+2], 'little')
             if block != 0xfffa:
                 raise ValueError('Incomplete legacy save chain')
-            validate(data)
+            validate(data, self.region)
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as f:
-                f.write(data)
+            # Only remove a partial file we created, never an existing slot.
+            dest = target.open('xb')
+            try:
+                with dest:
+                    dest.write(data)
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
             return
 
     def backup(self, slot, automatic=False):
         data = self.file(slot).read_bytes()
         if automatic:
-            validate(data)
+            validate(data, self.region)
         name = 'Before launch' if automatic else datetime.datetime.now().strftime('%Y-%m-%d %H.%M.%S.%f')
         publish(self.backups(slot) / (name + '.sav'), data)
 
     def restore(self, slot, source):
         data = source.read_bytes()
-        validate(data)
+        validate(data, self.region)
         if self.file(slot).exists():
             self.backup(slot)
         publish(self.file(slot), data)

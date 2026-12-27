@@ -6,8 +6,10 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
  * On-screen Dreamcast pad drawn over the SDL surface. It is the full pad, not just A/B:
@@ -32,7 +34,12 @@ final class TouchOverlay extends View {
     private static final int BTN_RIGHT = 8;
     private static final int BTN_L = 9;
     private static final int BTN_R = 10;
-    private static final int BTN_COUNT = 11;
+    private static final int[] BUTTON_LABELS = {
+            R.string.pad_a, R.string.pad_b, R.string.pad_x, R.string.pad_y, R.string.pad_start,
+            R.string.pad_up, R.string.pad_down, R.string.pad_left, R.string.pad_right,
+            R.string.pad_l, R.string.pad_r
+    };
+    private static final int BTN_COUNT = BUTTON_LABELS.length;
 
     // Matches dream::render::PadControl order: A, B, X, Y, Start, Up, Down, Left, Right, L, R.
     private static native void nativeButton(int button, boolean down);
@@ -43,6 +50,8 @@ final class TouchOverlay extends View {
     private final Paint pressedFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint startText = new Paint();
+    private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path triangle = new Path();
     private final int[] pointerButton = new int[20];
     private final int[] holdCount = new int[BTN_COUNT];
@@ -57,8 +66,13 @@ final class TouchOverlay extends View {
     private final boolean sidePanels;
 
     static int gameWidth(int width, int height) {
+        if (width < height) return width;
         int rail = Math.min(width/5, Math.round(height*.34f));
         return Math.min(height*4/3, width-2*rail);
+    }
+
+    public TouchOverlay(Context context) {
+        this(context, true);
     }
 
     TouchOverlay(Context context, boolean sidePanels) {
@@ -78,6 +92,9 @@ final class TouchOverlay extends View {
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         text.setTextSize(15f * density);
+        startText.set(text);
+        startText.setTextSize(11f * density);
+        setContentDescription(context.getString(R.string.gamepad));
         setWillNotDraw(false);
         setFocusable(false);
         setClickable(true);
@@ -112,7 +129,7 @@ final class TouchOverlay extends View {
         ly = lrR + 16f * density;
         rx = w - lrR - 16f * density;
         ry = lrR + 16f * density;
-        if (sidePanels) {
+        if (sidePanels && w >= h) {
             float rail = (w-gameWidth(w,h))*.5f;
             float size = Math.min(rail, h*.44f);
             padX = startX = lx = rail*.5f;
@@ -190,8 +207,41 @@ final class TouchOverlay extends View {
     }
 
     @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        // A is the default click. The other ten controls are named TalkBack actions.
+        for (int button = 0; button < BTN_COUNT; button++) {
+            int label = BUTTON_LABELS[button];
+            int action = button == BTN_A ? AccessibilityNodeInfo.ACTION_CLICK : label;
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(action, getResources().getText(label)));
+        }
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        for (int button = 1; button < BTN_COUNT; button++) {
+            if (action == BUTTON_LABELS[button]) {
+                press(button);
+                releaseLater(button);
+                return true;
+            }
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+
+    @Override
+    public boolean performClick() {
+        super.performClick();
+        // A physical tap already pressed A on pointer down.
+        if (holdCount[BTN_A] == 0) {
+            press(BTN_A);
+            releaseLater(BTN_A);
+        }
+        return true;
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
-        int w = getWidth(), h = getHeight();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -204,8 +254,10 @@ final class TouchOverlay extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
-                int index = event.getActionIndex();
-                updatePointer(event.getPointerId(index), -1);
+                int id = event.getPointerId(event.getActionIndex());
+                if (id >= 0 && id < pointerButton.length && pointerButton[id] == BTN_A)
+                    performClick();
+                updatePointer(id, -1);
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
@@ -247,29 +299,25 @@ final class TouchOverlay extends View {
 
     private void drawRoundButton(Canvas c, float x, float y, float radius, int button, String label) {
         int rgb = buttonColor(button);
-        Paint body = new Paint(fill);
         body.setColor(Color.argb(pressed[button] ? 245 : 180,
                 Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
         c.drawCircle(x, y, radius, body);
         c.drawCircle(x, y, radius, stroke);
-        Paint p = new Paint(text);
-        p.setTextSize(label.length() > 1 ? 10f * density : 15f * density);
-        p.setColor(button == BTN_Y ? Color.rgb(28, 28, 28) : Color.WHITE);
-        c.drawText(label, x, y + (label.length() > 1 ? 3.5f : 5f) * density, p);
+        text.setColor(button == BTN_Y ? Color.rgb(28, 28, 28) : Color.WHITE);
+        c.drawText(label, x, y + 5f * density, text);
     }
 
     private void drawPad(Canvas c) {
         c.drawCircle(padX, padY, padRadius * 1.45f, fill);
         c.drawCircle(padX, padY, padRadius * 1.45f, stroke);
         float arm = padRadius * 0.55f, half = padRadius * 0.34f;
-        float[] xs = {padX, padX, padX - arm, padX + arm};
-        float[] ys = {padY - arm, padY + arm, padY, padY};
-        int[] buttons = {BTN_UP, BTN_DOWN, BTN_LEFT, BTN_RIGHT};
-        for (int i = 0; i < 4; ++i) {
-            Paint p = pressed[buttons[i]] ? pressedFill : fill;
-            c.drawRoundRect(xs[i] - half, ys[i] - half, xs[i] + half, ys[i] + half,
+        for (int button = BTN_UP; button <= BTN_RIGHT; ++button) {
+            float x = padX + (button == BTN_LEFT ? -arm : button == BTN_RIGHT ? arm : 0);
+            float y = padY + (button == BTN_UP ? -arm : button == BTN_DOWN ? arm : 0);
+            Paint p = pressed[button] ? pressedFill : fill;
+            c.drawRoundRect(x - half, y - half, x + half, y + half,
                     half * 0.5f, half * 0.5f, p);
-            c.drawRoundRect(xs[i] - half, ys[i] - half, xs[i] + half, ys[i] + half,
+            c.drawRoundRect(x - half, y - half, x + half, y + half,
                     half * 0.5f, half * 0.5f, stroke);
         }
         drawArrow(c, padX, padY - padRadius, padRadius * 0.20f, 0, pressed[BTN_UP]);
@@ -286,9 +334,8 @@ final class TouchOverlay extends View {
         triangle.lineTo(x - size * 0.8f, y + size * 0.6f);
         triangle.lineTo(x + size * 0.8f, y + size * 0.6f);
         triangle.close();
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(on ? Color.argb(235, 255, 196, 32) : Color.argb(170, 255, 255, 255));
-        c.drawPath(triangle, p);
+        body.setColor(on ? Color.argb(235, 255, 196, 32) : Color.argb(170, 255, 255, 255));
+        c.drawPath(triangle, body);
         c.restore();
     }
 
@@ -309,8 +356,6 @@ final class TouchOverlay extends View {
         c.drawRoundRect(startX - startW * 0.5f, startY - startH * 0.5f,
                 startX + startW * 0.5f, startY + startH * 0.5f,
                 startH * 0.5f, startH * 0.5f, stroke);
-        Paint small = new Paint(text);
-        small.setTextSize(11f * density);
-        c.drawText("START", startX, startY + 4f * density, small);
+        c.drawText("START", startX, startY + 4f * density, startText);
     }
 }

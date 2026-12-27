@@ -21,7 +21,7 @@ bool private_picker(Frame& frame, unsigned character, const std::string& local) 
         // the origin, including when the current player moves to the top.
         if (character >= 1 && character <= 8 && std::abs(v->z-.125016f)<.000003f &&
             std::abs(v[3].x-v->x-56)<1 && std::abs(v[3].y-v->y-56)<1 &&
-            std::abs(v->u*512 - std::min(character-1,6u)*72)<1 &&
+            std::abs(v->u*512 - float(std::min(character-1,6u)*72))<1 &&
             std::abs(v->v*512 - (character==8 ? 184 : 112))<1) {
             row = (v->y+v[3].y)*.5f;
             origin = v->x+84;
@@ -30,7 +30,7 @@ bool private_picker(Frame& frame, unsigned character, const std::string& local) 
     auto set_cell = [](auto* v, unsigned cell) {
         const float mid = (v->u+v[3].u)*.5f;
         for (int i=0;i<4;++i)
-            v[i].u = (48*cell + (v[i].u>mid ? 47.65f : .35f))/512.f;
+            v[i].u = (float(48*cell) + (v[i].u>mid ? 47.65f : .35f))/512.f;
     };
     unsigned slots[7]{}, present = 0;
     for (auto& list : frame.lists) for (const auto& p : list) {

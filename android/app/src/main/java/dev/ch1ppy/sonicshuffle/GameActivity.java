@@ -2,9 +2,6 @@ package dev.ch1ppy.sonicshuffle;
 
 import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
@@ -25,7 +22,7 @@ public class GameActivity extends SDLActivity {
         aspect=prefs.getInt("aspect",0);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        hideSystemBars();
+        setSystemBars(true);
         if (mLayout == null || mSurface == null) return;
         mLayout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
             if (r-l != or-ol || b-t != ob-ot) configureSurfaceScale();
@@ -81,37 +78,16 @@ public class GameActivity extends SDLActivity {
         getWindow().getDecorView().setBackgroundColor(android.graphics.Color.BLACK);
     }
 
-    private void hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            // getWindow().getInsetsController() can crash before the decor view exists on
-            // Android 16. getDecorView() installs it first, so the controller is always valid.
-            WindowInsetsController c = getWindow().getDecorView().getWindowInsetsController();
-            if (c != null) {
-                c.hide(WindowInsets.Type.systemBars());
-                c.setSystemBarsBehavior(
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-        }
-    }
-
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        // The manifest fixes the game to landscape.
+        // Keep the user's orientation. The layout listener fits the surface after rotation.
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         // SDLMain/immersive can lose the flags when the system bars appear; re-apply on focus.
-        if (hasFocus) hideSystemBars();
+        if (hasFocus) setSystemBars(true);
     }
 
     @Override protected void main() {
@@ -125,13 +101,13 @@ public class GameActivity extends SDLActivity {
     }
 
     public long[] exchangeFrame(int frame,long bits,long hash) {
-        Crossplay match = MainActivity.session;
+        Crossplay match = RoomActivity.session;
         return match==null ? null : match.exchange(frame,bits,hash);
     }
 
     @Override protected void onDestroy() {
-        Crossplay match = MainActivity.session;
-        MainActivity.session=null;
+        Crossplay match = RoomActivity.session;
+        RoomActivity.session=null;
         if (match!=null) {
             match.stop("Game closed");
             for (String key : new String[]{"SS_LAUNCHER","SS_ONLINE_PLAYERS","SS_LOCAL_PORT",
@@ -152,6 +128,8 @@ public class GameActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         nativeSetenv("SDL_ANDROID_ALLOW_RECREATE_ACTIVITY","1");
+        boolean usa=getIntent().getBooleanExtra("common",false) || "USA".equals(getIntent().getStringExtra("region"))
+                || !getIntent().hasExtra("region");
         List<String> args = new ArrayList<>();
         args.add("--config");
         args.add(MainActivity.sConfig.getAbsolutePath());
@@ -163,20 +141,16 @@ public class GameActivity extends SDLActivity {
             nativeSetenv("SS_ORIGINAL","1");
             nativeSetenv("SS_TITLE_LOGO", MainActivity.sLogo == null ? "" : MainActivity.sLogo.getAbsolutePath());
             String englishFont = new java.io.File(MainActivity.sData, "english-font.png").getAbsolutePath();
-            nativeSetenv("SS_SAVE_FONT", englishFont);
-            option("SS_EN_FONT",prefs.getBoolean("hdText",true),englishFont);
+            option("SS_SAVE_FONT", usa, englishFont);
+            option("SS_EN_FONT",usa && System.getenv("SS_RU_DATA")==null && prefs.getBoolean("hdText",true),englishFont);
             args.add("--save-file");
             args.add(MainActivity.sSave.getAbsolutePath());
         }
-        Crossplay match = MainActivity.session;
-        if(match==null && prefs.getBoolean("hdPack",true) && HdPack.folder().isDirectory()) {
-            args.add("--texture-pack");
-            args.add(HdPack.folder().getAbsolutePath());
-        }
+        Crossplay match = RoomActivity.session;
         nativeSetenv("SS_AF",Integer.toString(1<<prefs.getInt("af",4)));
         nativeSetenv("SS_EDGE_AA",prefs.getBoolean("edges",false)?"1":"0");
         option("SS_ORIGINAL_SHADOWS",!prefs.getBoolean("shadows",true),"1");
-        option("SS_SKIP_BOOT",match!=null || prefs.getBoolean("skip",false),"1");
+        option("SS_SKIP_BOOT",usa && (match!=null || prefs.getBoolean("skip",false)),"1");
         for(String channel:new String[]{"music","effects","voices"})
             nativeSetenv("SS_"+channel.toUpperCase(java.util.Locale.ROOT),Integer.toString(prefs.getInt(channel,100)));
         java.util.Collections.addAll(args,"--window","--scale",Integer.toString(1+prefs.getInt("scale",0)),

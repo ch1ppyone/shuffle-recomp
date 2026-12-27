@@ -42,7 +42,7 @@ struct FunctionSpec {
     // `bool dream_hook_entry_<hook>(Ctx&, Memory&)` first (true = the hook replaced the function,
     // skip the body) and/or `void dream_hook_exit_<hook>(Ctx&, Memory&)` after the body returns.
     // The port defines them (dreamcomp/include/dreamcomp/hook.h has the macros).
-    std::string hook;
+    std::string hook{};
     bool hook_entry = false, hook_exit = false;
 };
 

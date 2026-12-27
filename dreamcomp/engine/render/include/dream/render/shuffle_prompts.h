@@ -2,6 +2,7 @@
 #include "dream/render/display_list.h"
 #include "dream/render/input.h"
 #include "dream/render/png.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -62,12 +63,25 @@ inline int icon(PromptDevice device, const Bindings& bindings, int sprite) {
     return base+pad_cell(primary(bindings.gamepad,PadControl(sprite-7)));
 }
 
+// The Russian title textures already say "Нажмите кнопку СТАРТ".
+// Keep the device key last, including remapped keyboard bindings.
+inline bool russian_title = false;
 inline const png::Image* atlas(const Bindings* bindings = nullptr) {
     static const png::Image image = [bindings] {
         png::Image img;
         const char* path = std::getenv("SS_PROMPT_ATLAS");
         if (png::read_file(path ? path : "Prompts.png", img) &&
             img.width == 1280 && img.height == 960) {
+#ifdef SS_RU_RUNTIME
+            if (shuffle_ru::root) {
+                png::Image row;
+                const auto folder=std::filesystem::path(path ? path : "Prompts.png").parent_path();
+                if (png::read_file(folder/"Prompts-ru.png",row) && row.width==1280 && row.height==80) {
+                    std::copy(row.pixels.begin(),row.pixels.end(),img.pixels.begin()+1280*80);
+                    russian_title = true;
+                }
+            }
+#endif
             // The launcher loads bindings before the first texture upload.
             if (bindings && img.pixels[0]) {
                 constexpr std::string_view glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -125,13 +139,15 @@ inline void apply(Frame& frame, PromptDevice device, const Bindings& bindings) {
     if (!nativeStart && sheet->pixels[0]) {
         for (auto& list:frame.lists) for (auto& p:list) {
             const bool label=p.tcw==0x080a6984 && p.count==26;
-            const bool keySuffix=device==PromptDevice::Keyboard && p.tcw==0x080a5984 && (p.count==17 || p.count==11 || p.count==28);
-            if ((!label && !keySuffix) || p.pcw!=0x8282002a || p.tsp!=0x949024ea) continue;
+            const bool suffix=p.tcw==0x080a5984 && (p.count==17 || p.count==11 || p.count==28);
+            const bool action=russian_title ? suffix : label;
+            const bool keyName=device==PromptDevice::Keyboard && (russian_title ? label : suffix);
+            if ((!action && !keyName) || p.pcw!=0x8282002a || p.tsp!=0x949024ea) continue;
             auto* v=frame.vertices.data()+p.first;
             p.tcw=atlas_key;
             for (unsigned i=0;i<p.count;++i) {
                 float u=label ? (v[i].u-.125f)/.75f : v[i].u/.8125f;
-                v[i].u=(320*(label ? int(device) : 3)+1+318*u)/1280.f;
+                v[i].u=(float(320*(action ? int(device) : 3)+1)+318*u)/1280.f;
                 v[i].v=(81+78*v[i].v)/960.f;
             }
         }

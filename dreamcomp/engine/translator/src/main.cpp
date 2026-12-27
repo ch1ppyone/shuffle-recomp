@@ -13,6 +13,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "dream/translator/analysis/discover.h"
@@ -386,6 +387,30 @@ void write_functions_json(const std::string& path,
     o << "  ]\n}\n";
 }
 
+// A host translator rebuild can regenerate hundreds of identical files. Keep their timestamps
+// so Ninja can skip recompiling the guest on each target platform.
+bool write_source(const std::filesystem::path& path, std::string_view text) {
+    std::ifstream in(path, std::ios::binary);
+    if (in) {
+        char buffer[16384];
+        auto remaining = text;
+        while (!remaining.empty()) {
+            const auto count = std::min(sizeof buffer, remaining.size());
+            if (!in.read(buffer, static_cast<std::streamsize>(count)) ||
+                std::memcmp(buffer, remaining.data(), count) != 0)
+                break;
+            remaining.remove_prefix(count);
+        }
+        if (remaining.empty() && in.peek() == std::char_traits<char>::eof() && !in.bad())
+            return true;
+        in.close();
+    }
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+    out.close();
+    return out.good();
+}
+
 // Translate one image view (the main binary or a relocated copy) into DIR/<stem>.{cpp,h,json}.
 int translate_view(const dream::translator::GameConfig& cfg, const dream::translator::Image& img,
                    const std::vector<std::uint32_t>& seeds, const std::string& stem,
@@ -457,11 +482,10 @@ int translate_view(const dream::translator::GameConfig& cfg, const dream::transl
     }
     const auto res = dream::translator::emit_unit(img, fns, opt);
     const auto base = out_dir / stem;
-    {
-        std::ofstream o(base.string() + ".cpp");
-        o << res.source;
-        std::ofstream h(base.string() + ".h");
-        h << res.header;
+    if (!write_source(base.string() + ".cpp", res.source) ||
+        !write_source(base.string() + ".h", res.header)) {
+        std::fprintf(stderr, "cannot write translated unit %s\n", base.string().c_str());
+        return 2;
     }
     write_functions_json(base.string() + ".functions.json", fns, r);
     {

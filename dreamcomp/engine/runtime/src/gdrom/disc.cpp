@@ -1,7 +1,8 @@
 #include "dream/runtime/gdrom/disc.h"
-#include "dream/runtime/gdrom/iso9660.h"
+#include "dream/runtime/gdrom/mod_disc.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -45,24 +46,13 @@ void Disc::finish_tracks() {
 
 bool Disc::read_user(std::uint32_t lba, std::uint8_t* out) {
     const Track* t = track_for(lba);
-    if (!t)
+    if (!t || (t->sector_size != 2048 && t->sector_size != 2336 && t->sector_size != 2352))
         return false;
     std::uint8_t raw[2352];
     if (!read_raw(lba, raw))
         return false;
-    switch (t->sector_size) {
-        case 2048:
-            std::memcpy(out, raw, kUserBytes);
-            return true;
-        case 2352:
-            std::memcpy(out, raw + (t->mode2 ? 24 : 16), kUserBytes);
-            return true;  // Mode 2 has an additional eight-byte subheader.
-        case 2336:
-            std::memcpy(out, raw + 8, kUserBytes);
-            return true;  // mode 2 form 1 without sync
-        default:
-            return false;
-    }
+    std::memcpy(out, raw + t->user_offset(), kUserBytes);
+    return true;
 }
 
 void Disc::toc(unsigned area, std::uint32_t out[102]) const {
@@ -238,13 +228,16 @@ public:
         }
         const auto dir = path.parent_path();
         std::filesystem::path file;
+        std::uintmax_t file_bytes = 0;
         std::uint32_t file_lba = 0, next_lba = 0;
         struct Pending {
             unsigned number = 0;
             bool data = false;
+            bool mode2 = false;
             std::uint32_t ssize = 2352;
             std::filesystem::path file;
             std::uint32_t file_lba = 0;
+            std::uint32_t sectors = 0;
         };
         std::vector<Pending> pending;
         std::map<unsigned, std::uint32_t> index01;  // track -> frames into its file
@@ -275,13 +268,12 @@ public:
                 }
                 file = dir / name;
                 std::error_code ec;
-                const auto fsize = std::filesystem::file_size(file, ec);
+                file_bytes = std::filesystem::file_size(file, ec);
                 if (ec) {
                     error = "cue track file missing: " + file.string();
                     return false;
                 }
                 file_lba = next_lba;
-                next_lba += static_cast<std::uint32_t>(fsize / 2352);
             } else if (kw == "TRACK") {
                 Pending p;
                 std::string mode;
@@ -290,8 +282,19 @@ public:
                     error="invalid CUE track";
                     return false;
                 }
+                for (auto& ch : mode)
+                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                 p.data = mode != "AUDIO";
-                p.ssize = mode.find("2048") != std::string::npos ? 2048u : 2352u;
+                p.mode2 = mode.starts_with("MODE2/");
+                if (mode.ends_with("/2048")) p.ssize = 2048;
+                if (mode.ends_with("/2336")) p.ssize = 2336;
+                // FILE precedes TRACK, which supplies the stored sector width.
+                if (file_bytes / p.ssize > 0xffffffu - file_lba) {
+                    error = "CUE track exceeds the disc address space";
+                    return false;
+                }
+                p.sectors = static_cast<std::uint32_t>(file_bytes / p.ssize);
+                next_lba = file_lba + p.sectors;
                 p.file = file;
                 p.file_lba = file_lba;
                 pending.push_back(p);
@@ -305,19 +308,18 @@ public:
         }
         for (const auto& p : pending) {
             const std::uint32_t skip = index01.count(p.number) ? index01[p.number] : 0;
-            std::error_code ec;
-            const auto fsize = std::filesystem::file_size(p.file, ec);
             const std::uint64_t offset = static_cast<std::uint64_t>(skip) * p.ssize;
             Track t;
-            if (ec || offset>=fsize || fsize-offset<p.ssize || files_.count(p.number)) {
-                error="invalid CUE track offset or number";
+            if (skip >= p.sectors || files_.count(p.number)) {
+                error = "invalid CUE track offset or number";
                 return false;
             }
             t.number = p.number;
             t.lba = p.file_lba + skip;
             t.sector_size = p.ssize;
-            t.sectors = static_cast<std::uint32_t>((fsize - offset) / p.ssize);
+            t.sectors = p.sectors - skip;
             t.data = p.data;
+            t.mode2 = p.mode2;
             tracks_.push_back(t);
             files_[p.number] = {p.file.string(), offset};
         }
@@ -488,6 +490,7 @@ private:
             ct.track.lba = lba;
             ct.track.sectors = m.frames > m.pad ? m.frames - m.pad : 0;  // PAD frames are the gap
             ct.track.data = m.type != "AUDIO";
+            ct.track.mode2 = m.type.starts_with("MODE2");
             ct.track.sector_size = m.type == "AUDIO" || m.type.find("RAW") != std::string::npos ||
                                            m.type.find("2352") != std::string::npos
                                        ? 2352

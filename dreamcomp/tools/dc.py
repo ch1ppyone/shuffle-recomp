@@ -3,8 +3,8 @@
 
     python tools/dc.py doctor                         what this machine has / lacks
     python tools/dc.py deps                           fetch SDL3 into .deps/ (Windows: VC devel zip)
-    python tools/dc.py setup  <port> --disc <image>   verify the disc, extract the boot binary into
-                                                      <port>/game/extracted/, remember the image path
+    python tools/dc.py setup  <port> --disc <image>   verify the disc, extract boot and overlay files,
+                                                      remember the image path
     python tools/dc.py build  <port> [--target T] [--fresh] [--headless]
     python tools/dc.py run    <port> [--window] [-- launcher args...]
     python tools/dc.py shots  <port> --at 120,300,900 [--press start@600] [--out DIR] [--scale N]
@@ -24,6 +24,7 @@ import glob
 import hashlib
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,10 @@ def port_info(port: str) -> dict:
         sys.exit(f"{port}: expected exactly one game/<id>.toml, found {len(tomls)}")
     gid = os.path.splitext(os.path.basename(tomls[0]))[0]
     local_path = os.path.join(port, ".dreamcomp", "local.json")
-    local = json.load(open(local_path)) if os.path.exists(local_path) else {}
+    local = {}
+    if os.path.exists(local_path):
+        with open(local_path) as f:
+            local = json.load(f)
     exe_candidates = glob.glob(os.path.join(port, "build", "game", f"*{EXE}"))
     exe = next((e for e in exe_candidates
                 if os.path.isfile(e) and (os.access(e, os.X_OK) if not IS_WIN else e.endswith(".exe"))), None)
@@ -172,12 +176,27 @@ def cmd_deps(_a) -> int:
 def cmd_setup(a) -> int:
     info = port_info(a.port)
     disc = os.path.abspath(a.disc)
-    from_toml = open(info["toml"], encoding="utf-8").read()
-    want = None
-    for line in from_toml.splitlines():
-        if line.strip().startswith("sha1_1st_read"):
-            want = line.split("=", 1)[1].split("#")[0].strip().strip('"')
-    # Build inputs stay local. Players supply their own disc at runtime.
+    import tomllib
+
+    with open(info["toml"], "rb") as f:
+        config = tomllib.load(f)
+    want = config.get("disc", {}).get("sha1_1st_read")
+    port = Path(info["dir"]).resolve()
+    # Android also packages interpreted modules with no translation entry.
+    paths = [entry.get("file", "").removeprefix("../") for entry in config.get("relocations", [])]
+    manifest = port / "android/app/src/main/assets/data-manifest.txt"
+    if manifest.is_file():
+        paths.extend(manifest.read_text(encoding="utf-8").splitlines())
+    prefix = "extracted/disc/fs/"
+    overlays = {}
+    for name in paths:
+        if not name.startswith(prefix):
+            continue
+        relative = name.removeprefix(prefix)
+        if {"", ".", ".."}.intersection(relative.split("/")) or "\\" in relative or ":" in relative:
+            sys.exit(f"invalid disc overlay path: {name}")
+        overlays[relative] = port / name
+
     sys.path.insert(0, os.path.join(ROOT, "engine", "tools", "dcdisc"))
     from dcdisc import open_image
     from dcdisc.ipbin import parse_ipbin, read_ipbin
@@ -187,31 +206,31 @@ def cmd_setup(a) -> int:
         ip = parse_ipbin(read_ipbin(img))
         fs = Iso9660(img)
         data = fs.read_path(ip.boot_filename)
-        import re
-        names = set(re.findall(r'(?m)^file\s*=\s*"\.\./extracted/disc/fs/SUBPROG/([A-Za-z0-9_]+[.]BIN)"', from_toml))
-        overlays = {name: fs.read_path("SUBPROG/" + name) for name in names}
-    if ip.hardware_id.startswith("SEGA SEGAKATANA") is False:
+        got = hashlib.sha1(data).hexdigest()
+        if want and got != want:
+            plain = descramble(data)
+            if hashlib.sha1(plain).hexdigest() != want:
+                sys.exit(f"boot binary SHA-1 {got} does not match this port ({want}): wrong release or revision")
+            data, got = plain, want
+        # Resolve every required file before touching a working extraction.
+        files = {path: fs.read_path(name) for name, path in overlays.items()}
+    if not ip.hardware_id.startswith("SEGA SEGAKATANA"):
         print(f"warning: IP.BIN hardware id is {ip.hardware_id!r}")
-    got = hashlib.sha1(data).hexdigest()
-    if want and got != want and hashlib.sha1(descramble(data)).hexdigest() == want:
-        data, got = descramble(data), want  # MIL-CD style scrambled boot file
-    out = os.path.join(info["dir"], "game", "extracted", "fs")
-    os.makedirs(out, exist_ok=True)
-    boot = os.path.join(out, "1ST_READ.BIN")
-    with open(boot, "wb") as f:
-        f.write(data)
+    boot = port / "game/extracted/fs/1ST_READ.BIN"
+    files[boot] = data
+    pending = {}
+    for target, content in files.items():
+        if target.is_file() and target.read_bytes() == content:
+            continue
+        if not target.resolve().is_relative_to(port):
+            sys.exit(f"refusing to overwrite an external extraction: {target}")
+        pending[target] = content
+    for target, content in pending.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
     print(f"{ip.title} {ip.product_number} {ip.product_version}: boot file {ip.boot_filename}, "
           f"{len(data)} bytes -> {boot}")
-    if want and got != want:
-        sys.exit(f"boot binary SHA-1 {got} does not match this port ({want}): wrong release or revision")
-    if overlays:
-        folder = os.path.join(info["dir"], "extracted", "disc", "fs", "SUBPROG")
-        os.makedirs(folder, exist_ok=True)
-        for name, contents in overlays.items():
-            with open(os.path.join(folder, name), "wb") as target:
-                target.write(contents)
-        print(f"Prepared {len(overlays)} overlays")
-    print(f"boot binary verified: sha1 {got}")
+    print(f"boot binary sha1 {got}, {len(overlays)} overlays")
     info["local"]["disc"] = disc
     save_local(info)
     print(f"disc path remembered in {info['local_path']}")
@@ -271,7 +290,7 @@ def cmd_report(a) -> int:
 # absolute against the caller's directory first.
 FILE_FLAGS = {"--suggest-config", "--profile", "--wav", "--report", "--dump-ta", "--dump-vram",
               "--dump-flash", "--dump-aram", "--sample-file", "--settings", "--vmu", "--bindings",
-              "--texture-pack", "--dump-textures", "--disc", "--flash", "--capture-dir"}
+              "--texture-pack", "--dump-textures", "--mod", "--disc", "--flash", "--capture-dir"}
 
 
 def absolute_file_args(extra):

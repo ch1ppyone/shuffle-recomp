@@ -11,10 +11,11 @@ final class SaveSlots {
         return (bytes[i] & 255) | ((bytes[i+1] & 255) << 8);
     }
 
-    private static void validate(byte[] bytes) throws IOException {
+    private static void validate(byte[] bytes, boolean japan) throws IOException {
+        String title = japan ? "\u00bf\u00c6\u00af\u00b8    \u00bc\u00ac\u00af\u00cc\u00d9   " : "SONIC   SHUFFLE ";
         if (bytes.length != 2080 || bytes[0] != 0x33 ||
             !new String(bytes, 4, 12, StandardCharsets.US_ASCII).equals("SSHUFFLE.DAT") ||
-            !new String(bytes, 32, 16, StandardCharsets.US_ASCII).equals("SONIC   SHUFFLE ") ||
+            !new String(bytes, 32, 16, StandardCharsets.ISO_8859_1).equals(title) ||
             word(bytes,24) != 4 || word(bytes,26) != 0 || word(bytes,96) != 1 ||
             word(bytes,100) != 0 || word(bytes,104) != 976 || word(bytes,106) != 0)
             throw new IOException("Invalid save file");
@@ -44,9 +45,32 @@ final class SaveSlots {
                 block = word(raw,254*512+block*2);
             }
             if (block!=0xfffa) throw new IOException("Incomplete legacy save");
-            validate(data);
+            validate(data, false);
             Files.write(target.toPath(),data,java.nio.file.StandardOpenOption.CREATE_NEW);
             return;
+        }
+    }
+
+    static File preference(File save) {
+        return new File(save.getParentFile(), save.getName().replace(".sav", ".language"));
+    }
+
+    static void language(File save, boolean russian) throws IOException {
+        File target = preference(save);
+        File temp = File.createTempFile("language", ".tmp", target.getParentFile());
+        try {
+            Files.write(temp.toPath(), (russian ? "1\n" : "0\n").getBytes(StandardCharsets.US_ASCII));
+            Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp.toPath());
+        }
+    }
+
+    static boolean russian(File save, String region) throws IOException {
+        File target = preference(save);
+        if (!target.isFile()) return region.equals("USA");
+        try (java.io.InputStream in = Files.newInputStream(target.toPath())) {
+            return in.read() == '1';
         }
     }
 
@@ -54,7 +78,7 @@ final class SaveSlots {
         File file = new File(dir,"Slot-"+slot+".sav");
         if (file.exists()) {
             if (file.length()!=2080) throw new IOException("Invalid save size");
-            validate(Files.readAllBytes(file.toPath()));
+            validate(Files.readAllBytes(file.toPath()), "Japan".equals(dir.getName()));
             File backups = new File(dir,"Backups/Slot-"+slot);
             Files.createDirectories(backups.toPath());
             File temp = File.createTempFile("launch",".tmp",backups);

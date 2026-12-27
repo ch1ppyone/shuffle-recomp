@@ -58,13 +58,7 @@ public class SDLControllerManager
         }
 
         if (mHapticHandler == null) {
-            if (Build.VERSION.SDK_INT >= 31 /* Android 12.0 (S) */) {
-                mHapticHandler = new SDLHapticHandler_API31();
-            } else if (Build.VERSION.SDK_INT >= 26 /* Android 8.0 (O) */) {
-                mHapticHandler = new SDLHapticHandler_API26();
-            } else {
-                mHapticHandler = new SDLHapticHandler();
-            }
+            mHapticHandler = new SDLHapticHandler();
         }
     }
 
@@ -147,7 +141,10 @@ public class SDLControllerManager
         */
 
         return ((sources & InputDevice.SOURCE_CLASS_JOYSTICK) != 0 ||
-                ((sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD) ||
+                // A keyboard with arrow keys can advertise a DPAD. Treating it as a
+                // controller hides the touch controls and takes the first player's slot.
+                ((sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD &&
+                 device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) ||
                 ((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
         );
     }
@@ -569,106 +566,6 @@ class SDLJoystickHandler {
     }
 }
 
-class SDLHapticHandler_API31 extends SDLHapticHandler {
-    @Override
-    void run(int device_id, float intensity, int length) {
-        SDLHaptic haptic = getHaptic(device_id);
-        if (haptic != null) {
-            vibrate(haptic.vib, intensity, length);
-        }
-    }
-
-    @Override
-    void rumble(int device_id, float low_frequency_intensity, float high_frequency_intensity, int length) {
-        InputDevice device = InputDevice.getDevice(device_id);
-        if (device == null) {
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT < 31 /* Android 12.0 (S) */) {
-            /* Silence 'lint' warning */
-            return;
-        }
-
-        VibratorManager manager = device.getVibratorManager();
-        int[] vibrators = manager.getVibratorIds();
-        if (vibrators.length >= 2) {
-            vibrate(manager.getVibrator(vibrators[0]), low_frequency_intensity, length);
-            vibrate(manager.getVibrator(vibrators[1]), high_frequency_intensity, length);
-        } else if (vibrators.length == 1) {
-            float intensity = (low_frequency_intensity * 0.6f) + (high_frequency_intensity * 0.4f);
-            vibrate(manager.getVibrator(vibrators[0]), intensity, length);
-        }
-    }
-
-    private void vibrate(Vibrator vibrator, float intensity, int length) {
-
-        if (Build.VERSION.SDK_INT < 31 /* Android 12.0 (S) */) {
-            /* Silence 'lint' warning */
-            return;
-        }
-
-        if (intensity == 0.0f) {
-            vibrator.cancel();
-            return;
-        }
-
-        int value = Math.round(intensity * 255);
-        if (value > 255) {
-            value = 255;
-        }
-        if (value < 1) {
-            vibrator.cancel();
-            return;
-        }
-        try {
-            vibrator.vibrate(VibrationEffect.createOneShot(length, value));
-        }
-        catch (Exception e) {
-            // Fall back to the generic method, which uses DEFAULT_AMPLITUDE, but works even if
-            // something went horribly wrong with the Android 8.0 APIs.
-            vibrator.vibrate(length);
-        }
-    }
-}
-
-class SDLHapticHandler_API26 extends SDLHapticHandler {
-    @Override
-    void run(int device_id, float intensity, int length) {
-
-        if (Build.VERSION.SDK_INT < 26 /* Android 8.0 (O) */) {
-            /* Silence 'lint' warning */
-            return;
-        }
-
-        SDLHaptic haptic = getHaptic(device_id);
-        if (haptic != null) {
-            if (intensity == 0.0f) {
-                stop(device_id);
-                return;
-            }
-
-            int vibeValue = Math.round(intensity * 255);
-
-            if (vibeValue > 255) {
-                vibeValue = 255;
-            }
-            if (vibeValue < 1) {
-                stop(device_id);
-                return;
-            }
-            try {
-                haptic.vib.vibrate(VibrationEffect.createOneShot(length, vibeValue));
-            }
-            catch (Exception e) {
-                // Fall back to the generic method, which uses DEFAULT_AMPLITUDE, but works even if
-                // something went horribly wrong with the Android 8.0 APIs.
-                haptic.vib.vibrate(length);
-            }
-        }
-    }
-}
-
 class SDLHapticHandler {
 
     static class SDLHaptic {
@@ -685,13 +582,38 @@ class SDLHapticHandler {
 
     void run(int device_id, float intensity, int length) {
         SDLHaptic haptic = getHaptic(device_id);
-        if (haptic != null) {
-            haptic.vib.vibrate(length);
+        if (haptic != null) vibrate(haptic.vib, intensity, length);
+    }
+
+    private static void vibrate(Vibrator vibrator, float intensity, int length) {
+        int amplitude = Math.min(255, Math.round(intensity * 255));
+        if (length <= 0 || amplitude < 1) {
+            vibrator.cancel();
+            return;
+        }
+        try {
+            vibrator.vibrate(VibrationEffect.createOneShot(length, amplitude));
+        } catch (IllegalArgumentException | UnsupportedOperationException e) {
+            // Some controller drivers accept only the device's default strength.
+            vibrator.vibrate(VibrationEffect.createOneShot(length, VibrationEffect.DEFAULT_AMPLITUDE));
         }
     }
 
     void rumble(int device_id, float low_frequency_intensity, float high_frequency_intensity, int length) {
-        // Not supported in older APIs
+        InputDevice device = InputDevice.getDevice(device_id);
+        if (device == null || Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+
+        VibratorManager manager = device.getVibratorManager();
+        int[] vibrators = manager.getVibratorIds();
+        if (vibrators.length >= 2) {
+            vibrate(manager.getVibrator(vibrators[0]), low_frequency_intensity, length);
+            vibrate(manager.getVibrator(vibrators[1]), high_frequency_intensity, length);
+        } else if (vibrators.length == 1) {
+            float intensity = (low_frequency_intensity * 0.6f) + (high_frequency_intensity * 0.4f);
+            vibrate(manager.getVibrator(vibrators[0]), intensity, length);
+        }
     }
 
     void stop(int device_id) {
@@ -706,8 +628,15 @@ class SDLHapticHandler {
         final int deviceId_VIBRATOR_SERVICE = 999999;
         boolean hasVibratorService = false;
 
-        /* Check VIBRATOR_SERVICE */
-        Vibrator vib = (Vibrator) SDL.getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        Context context = SDL.getContext();
+        if (context == null) return;
+        Vibrator vib;
+        if (Build.VERSION.SDK_INT >= 31) {
+            VibratorManager manager = context.getSystemService(VibratorManager.class);
+            vib = manager == null ? null : manager.getDefaultVibrator();
+        } else {
+            vib = context.getSystemService(Vibrator.class);
+        }
         if (vib != null) {
             hasVibratorService = vib.hasVibrator();
 
@@ -884,11 +813,6 @@ class SDLGenericMotionListener_API24 extends SDLGenericMotionListener_API14 {
 
     @Override
     float getEventX(MotionEvent event, int pointerIndex) {
-        if (Build.VERSION.SDK_INT < 24 /* Android 7.0 (N) */) {
-            /* Silence 'lint' warning */
-            return 0;
-        }
-
         if (mRelativeModeEnabled && event.getToolType(pointerIndex) == MotionEvent.TOOL_TYPE_MOUSE) {
             return event.getAxisValue(MotionEvent.AXIS_RELATIVE_X, pointerIndex);
         } else {
@@ -898,11 +822,6 @@ class SDLGenericMotionListener_API24 extends SDLGenericMotionListener_API14 {
 
     @Override
     float getEventY(MotionEvent event, int pointerIndex) {
-        if (Build.VERSION.SDK_INT < 24 /* Android 7.0 (N) */) {
-            /* Silence 'lint' warning */
-            return 0;
-        }
-
         if (mRelativeModeEnabled && event.getToolType(pointerIndex) == MotionEvent.TOOL_TYPE_MOUSE) {
             return event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y, pointerIndex);
         } else {
@@ -928,16 +847,12 @@ class SDLGenericMotionListener_API26 extends SDLGenericMotionListener_API24 {
     @Override
     boolean setRelativeMouseEnabled(boolean enabled) {
 
-        if (Build.VERSION.SDK_INT < 26 /* Android 8.0 (O) */) {
-            /* Silence 'lint' warning */
-            return false;
-        }
-
-        if (!SDLActivity.isDeXMode() || Build.VERSION.SDK_INT >= 27 /* Android 8.1 (O_MR1) */) {
+        View view = SDLActivity.getContentView();
+        if (view != null && supportsRelativeMouse()) {
             if (enabled) {
-                SDLActivity.getContentView().requestPointerCapture();
+                view.requestPointerCapture();
             } else {
-                SDLActivity.getContentView().releasePointerCapture();
+                view.releasePointerCapture();
             }
             mRelativeModeEnabled = enabled;
             return true;
@@ -949,22 +864,14 @@ class SDLGenericMotionListener_API26 extends SDLGenericMotionListener_API24 {
     @Override
     void reclaimRelativeMouseModeIfNeeded() {
 
-        if (Build.VERSION.SDK_INT < 26 /* Android 8.0 (O) */) {
-            /* Silence 'lint' warning */
-            return;
-        }
-
-        if (mRelativeModeEnabled && !SDLActivity.isDeXMode()) {
-            SDLActivity.getContentView().requestPointerCapture();
+        View view = SDLActivity.getContentView();
+        if (view != null && mRelativeModeEnabled && !SDLActivity.isDeXMode()) {
+            view.requestPointerCapture();
         }
     }
 
     @Override
     boolean checkRelativeEvent(MotionEvent event) {
-        if (Build.VERSION.SDK_INT < 26 /* Android 8.0 (O) */) {
-            /* Silence 'lint' warning */
-            return false;
-        }
         return event.getSource() == InputDevice.SOURCE_MOUSE_RELATIVE;
     }
 
@@ -989,6 +896,7 @@ class SDLGenericMotionListener_API29 extends SDLGenericMotionListener_API26 {
             return SDL_PEN_DEVICE_TYPE_UNKNOWN;
         }
 
+        if (Build.VERSION.SDK_INT < 29) return SDL_PEN_DEVICE_TYPE_UNKNOWN;
         return penDevice.isExternal() ? SDL_PEN_DEVICE_TYPE_INDIRECT : SDL_PEN_DEVICE_TYPE_DIRECT;
     }
 }

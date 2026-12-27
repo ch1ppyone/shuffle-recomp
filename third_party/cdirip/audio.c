@@ -1,3 +1,4 @@
+/* Modified for Sonic Shuffle Recompiled, 2026-12-26: remove unused AIFF buffer. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -40,7 +41,6 @@ unsigned short wBitsPerSample = 16;
 void writeaiffheader(FILE *fdest, long track_length)
 {
 unsigned long  source_length, total_length;
-unsigned char  buf[4];
 unsigned long  aCommSize = 18;
 unsigned short aChannels = 2;
 unsigned long  aNumFrames;

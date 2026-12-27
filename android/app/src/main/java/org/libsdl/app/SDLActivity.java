@@ -17,6 +17,8 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.hardware.Sensor;
 import android.net.Uri;
@@ -24,6 +26,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.LocaleList;
+import android.os.Looper;
 import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import android.util.DisplayMetrics;
@@ -39,6 +42,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.MimeTypeMap;
@@ -57,7 +64,7 @@ import java.util.Locale;
 /**
     SDL Activity
 */
-public class SDLActivity extends Activity implements View.OnSystemUiVisibilityChangeListener {
+public class SDLActivity extends Activity {
     private static final String TAG = "SDL";
     private static final int SDL_MAJOR_VERSION = 3;
     private static final int SDL_MINOR_VERSION = 4;
@@ -166,7 +173,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 */
 
     public static boolean mIsResumedCalled, mHasFocus;
-    public static final boolean mHasMultiWindow = (Build.VERSION.SDK_INT >= 24  /* Android 7.0 (N) */);
+    public static final boolean mHasMultiWindow = true;
 
     // Cursor types
     // private static final int SDL_SYSTEM_CURSOR_NONE = -1;
@@ -215,12 +222,12 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     protected static SDLActivity mSingleton;
     protected static SDLSurface mSurface;
     protected static SDLDummyEdit mTextEdit;
-    protected static ViewGroup mLayout;
+    protected ViewGroup mLayout;
     protected static SDLClipboardHandler mClipboardHandler;
     protected static Hashtable<Integer, PointerIcon> mCursors;
     protected static int mLastCursorID;
     protected static SDLGenericMotionListener_API14 mMotionListener;
-    protected static HIDDeviceManager mHIDDeviceManager;
+    private HIDDeviceManager mHIDDeviceManager;
 
     // This is what SDL runs in. It invokes SDL_main(), eventually
     protected static Thread mSDLThread;
@@ -233,12 +240,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         if (mMotionListener == null) {
             if (Build.VERSION.SDK_INT >= 29 /* Android 10 (Q) */) {
                 mMotionListener = new SDLGenericMotionListener_API29();
-            } else if (Build.VERSION.SDK_INT >= 26 /* Android 8.0 (O) */) {
-                mMotionListener = new SDLGenericMotionListener_API26();
-            } else if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-                mMotionListener = new SDLGenericMotionListener_API24();
             } else {
-                mMotionListener = new SDLGenericMotionListener_API14();
+                mMotionListener = new SDLGenericMotionListener_API26();
             }
         }
 
@@ -326,7 +329,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         mSingleton = null;
         mSurface = null;
         mTextEdit = null;
-        mLayout = null;
         mClipboardHandler = null;
         mCursors = new Hashtable<Integer, PointerIcon>();
         mLastCursorID = 0;
@@ -466,11 +468,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         SDLActivity.onNativeRotationChanged(mCurrentRotation);
 
         try {
-            if (Build.VERSION.SDK_INT < 24 /* Android 7.0 (N) */) {
-                mCurrentLocale = getContext().getResources().getConfiguration().locale;
-            } else {
-                mCurrentLocale = getContext().getResources().getConfiguration().getLocales().get(0);
-            }
+            mCurrentLocale = getResources().getConfiguration().getLocales().get(0);
         } catch(Exception ignored) {
         }
 
@@ -487,7 +485,11 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         setWindowStyle(false);
 
-        getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            backCallback = this::handleBackPress;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+        }
 
         // Get filename from "Open with" of another application
         Intent intent = getIntent();
@@ -530,10 +532,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         if (mHIDDeviceManager != null) {
             mHIDDeviceManager.setFrozen(true);
-        }        
-
-        if (!mHasMultiWindow) {
-            pauseNativeThread();
         }
     }
 
@@ -544,10 +542,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         if (mHIDDeviceManager != null) {
             mHIDDeviceManager.setFrozen(false);
-        }        
-
-        if (!mHasMultiWindow) {
-            resumeNativeThread();
         }
     }
 
@@ -555,18 +549,31 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     protected void onStop() {
         Log.v(TAG, "onStop()");
         super.onStop();
-        if (mHasMultiWindow) {
-            pauseNativeThread();
-        }
+        pauseNativeThread();
     }
 
     @Override
     protected void onStart() {
         Log.v(TAG, "onStart()");
         super.onStart();
-        if (mHasMultiWindow) {
-            resumeNativeThread();
+        resumeNativeThread();
+    }
+
+    // Context.getDisplay and WindowMetrics were introduced in Android 11.
+    @SuppressWarnings("deprecation")
+    static Display displayFor(Context context) {
+        if (Build.VERSION.SDK_INT >= 30) return context.getDisplay();
+        return context.getSystemService(WindowManager.class).getDefaultDisplay();
+    }
+
+    @SuppressWarnings("deprecation")
+    static Rect displayBounds(Context context) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         }
+        DisplayMetrics metrics = new DisplayMetrics();
+        displayFor(context).getRealMetrics(metrics);
+        return new Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
     }
 
     public static int getNaturalOrientation() {
@@ -575,7 +582,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         Activity activity = getContext();
         if (activity != null) {
             Configuration config = activity.getResources().getConfiguration();
-            Display display = activity.getWindowManager().getDefaultDisplay();
+            Display display = displayFor(activity);
             int rotation = display.getRotation();
             if (((rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180) &&
                     config.orientation == Configuration.ORIENTATION_LANDSCAPE) ||
@@ -594,7 +601,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         Activity activity = getContext();
         if (activity != null) {
-            Display display = activity.getWindowManager().getDefaultDisplay();
+            Display display = displayFor(activity);
             switch (display.getRotation()) {
                 case Surface.ROTATION_0:
                     result = 0;
@@ -640,10 +647,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         } else {
            nativeFocusChanged(false);
-           if (!mHasMultiWindow) {
-               mNextNativeState = NativeState.PAUSED;
-               SDLActivity.handleNativeState();
-           }
         }
     }
 
@@ -668,8 +671,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
            return;
         }
 
-        if (mCurrentLocale == null || !mCurrentLocale.equals(newConfig.locale)) {
-            mCurrentLocale = newConfig.locale;
+        Locale locale = newConfig.getLocales().get(0);
+        if (!locale.equals(mCurrentLocale)) {
+            mCurrentLocale = locale;
             SDLActivity.onNativeLocaleChanged();
         }
 
@@ -692,14 +696,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             mHIDDeviceManager = null;
         }
 
-        SDLAudioManager.release(this);
-
-        if (SDLActivity.mBrokenLibraries) {
-           super.onDestroy();
-           return;
-        }
-
-        if (SDLActivity.mSDLThread != null) {
+        if (!mBrokenLibraries && mSDLThread != null) {
 
             // Send Quit event to "SDLThread" thread
             SDLActivity.nativeSendQuit();
@@ -716,28 +713,41 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             }
         }
 
-        SDLActivity.nativeQuit();
+        if (!mBrokenLibraries) {
+            nativeQuit();
+        }
 
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+        commandHandler.removeCallbacksAndMessages(null);
+        if (mSingleton == this) {
+            if (mClipboardHandler != null) {
+                mClipboardHandler.release();
+                mClipboardHandler = null;
+            }
+            SDL.setContext(null);
+            mTextEdit = null;
+            mSurface = null;
+            mSingleton = null;
+        }
         super.onDestroy();
     }
 
+    private OnBackInvokedCallback backCallback;
+
+    // Android 8–12 deliver system Back through Activity rather than a dispatcher.
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        // Check if we want to block the back button in case of mouse right click.
-        //
-        // If we do, the normal hardware back button will no longer work and people have to use home,
-        // but the mouse right click will work.
-        //
-        boolean trapBack = SDLActivity.nativeGetHintBoolean("SDL_ANDROID_TRAP_BACK_BUTTON", false);
-        if (trapBack) {
-            // Exit and let the mouse handler handle this button (if appropriate)
-            return;
-        }
+        handleBackPress();
+    }
 
-        // Default system back button behavior.
-        if (!isFinishing()) {
-            super.onBackPressed();
-        }
+    private void handleBackPress() {
+        if (isFinishing()) return;
+        if (!mBrokenLibraries && nativeGetHintBoolean("SDL_ANDROID_TRAP_BACK_BUTTON", false)) return;
+        superOnBackPressed();
     }
 
     @Override
@@ -794,9 +804,11 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         });
     }
 
-    // Used to access the system back behavior.
+    // The game is a child of the launcher. Keep the platform Back path on API 26–32.
+    @SuppressWarnings("deprecation")
     public void superOnBackPressed() {
-        super.onBackPressed();
+        if (Build.VERSION.SDK_INT >= 33) finishAfterTransition();
+        else super.onBackPressed();
     }
 
     @Override
@@ -855,7 +867,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         // Try a transition to resumed state
         if (mNextNativeState == NativeState.RESUMED) {
-            if (mSurface.mIsSurfaceReady && (mHasFocus || mHasMultiWindow) && mIsResumedCalled) {
+            if (mSurface != null && mSurface.mIsSurfaceReady && mIsResumedCalled) {
                 if (mSDLThread == null) {
                     // This is the entry point to the C app.
                     // Start up the C app thread and enable sensor input for the first time
@@ -883,7 +895,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     protected static final int COMMAND_SET_KEEP_SCREEN_ON = 5;
     protected static final int COMMAND_USER = 0x8000;
 
-    protected static boolean mFullscreenModeActive;
 
     /**
      * This method is called by SDL if SDL did not handle a message itself.
@@ -903,6 +914,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * static to prevent implicit references to enclosing object.
      */
     protected static class SDLCommandHandler extends Handler {
+        SDLCommandHandler() {
+            super(Looper.getMainLooper());
+        }
+
         @Override
         public void handleMessage(Message msg) {
             Context context = getContext();
@@ -919,27 +934,11 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                 }
                 break;
             case COMMAND_CHANGE_WINDOW_STYLE:
-                if (context instanceof Activity) {
-                    Window window = ((Activity) context).getWindow();
+                if (context instanceof SDLActivity) {
+                    SDLActivity activity = (SDLActivity) context;
+                    Window window = activity.getWindow();
                     if (window != null) {
-                        if ((msg.obj instanceof Integer) && ((Integer) msg.obj != 0)) {
-                            int flags = View.SYSTEM_UI_FLAG_FULLSCREEN |
-                                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.INVISIBLE;
-                            window.getDecorView().setSystemUiVisibility(flags);
-                            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
-                            SDLActivity.mFullscreenModeActive = true;
-                        } else {
-                            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_VISIBLE;
-                            window.getDecorView().setSystemUiVisibility(flags);
-                            window.addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                            SDLActivity.mFullscreenModeActive = false;
-                        }
+                        activity.setSystemBars(msg.obj instanceof Integer && (Integer) msg.obj != 0);
                         if (Build.VERSION.SDK_INT >= 30 /* Android 11 (R) */) {
                             window.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
                         }
@@ -1007,12 +1006,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
             if (data instanceof Integer) {
                 // Let's figure out if we're already laid out fullscreen or not.
-                Display display = ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
-                DisplayMetrics realMetrics = new DisplayMetrics();
-                display.getRealMetrics(realMetrics);
-
-                boolean bFullscreenLayout = ((realMetrics.widthPixels == mSurface.getWidth()) &&
-                        (realMetrics.heightPixels == mSurface.getHeight()));
+                Rect bounds = displayBounds(this);
+                boolean bFullscreenLayout = bounds.width() == mSurface.getWidth() &&
+                        bounds.height() == mSurface.getHeight();
 
                 if ((Integer) data == 1) {
                     // If we aren't laid out fullscreen or actively in fullscreen mode already, we're going
@@ -1301,12 +1297,11 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
     public static double getDiagonal()
     {
-        DisplayMetrics metrics = new DisplayMetrics();
         Activity activity = getContext();
         if (activity == null) {
             return 0.0;
         }
-        activity.getWindowManager().getDefaultDisplay().getMetrics(metrics);
+        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
 
         double dWidthInches = metrics.widthPixels / (double)metrics.xdpi;
         double dHeightInches = metrics.heightPixels / (double)metrics.ydpi;
@@ -1343,9 +1338,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static boolean isDeXMode() {
-        if (Build.VERSION.SDK_INT < 24 /* Android 7.0 (N) */) {
-            return false;
-        }
         try {
             final Configuration config = getContext().getResources().getConfiguration();
             final Class<?> configClass = config.getClass();
@@ -1375,8 +1367,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             for (String key : bundle.keySet()) {
                 if (key.startsWith(prefix)) {
                     String name = key.substring(trimLength);
-                    String value = bundle.get(key).toString();
-                    nativeSetenv(name, value);
+                    Object value = manifestValue(bundle, key);
+                    if (value != null) nativeSetenv(name, value.toString());
                 }
             }
             /* environment variables set! */
@@ -1387,9 +1379,17 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         return false;
     }
 
+    // Manifest values can also be numbers and booleans. Typed lookup starts at API 33.
+    @SuppressWarnings("deprecation")
+    private static Object manifestValue(Bundle bundle, String key) {
+        if (Build.VERSION.SDK_INT >= 33) return bundle.getSerializable(key, java.io.Serializable.class);
+        return bundle.get(key);
+    }
+
     // This method is called by SDLControllerManager's API 26 Generic Motion Handler.
     public static View getContentView() {
-        return mLayout;
+        SDLActivity activity = mSingleton;
+        return activity == null ? null : activity.mLayout;
     }
 
     static class ShowTextInputTask implements Runnable {
@@ -1421,14 +1421,16 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         @Override
         public void run() {
+            SDLActivity activity = mSingleton;
+            if (activity == null) return;
             RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(w, h + HEIGHT_PADDING);
             params.leftMargin = x;
             params.topMargin = y;
 
             if (mTextEdit == null) {
-                mTextEdit = new SDLDummyEdit(getContext());
+                mTextEdit = new SDLDummyEdit(activity);
 
-                mLayout.addView(mTextEdit, params);
+                activity.mLayout.addView(mTextEdit, params);
             } else {
                 mTextEdit.setLayoutParams(params);
             }
@@ -1451,7 +1453,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static boolean showTextInput(int input_type, int x, int y, int w, int h) {
         // Transfer the task to the main thread as a Runnable
-        return mSingleton.commandHandler.post(new ShowTextInputTask(input_type, x, y, w, h));
+        SDLActivity activity = mSingleton;
+        return activity != null && activity.commandHandler.post(new ShowTextInputTask(input_type, x, y, w, h));
     }
 
     public static boolean isTextInputEvent(KeyEvent event) {
@@ -1736,7 +1739,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                     button.setBackgroundColor(buttonBackgroundColor);
                 } else {
                     // setting the color this way keeps the style (gradient, padding, etc.)
-                    drawable.setColorFilter(buttonBackgroundColor, PorterDuff.Mode.MULTIPLY);
+                    drawable.setColorFilter(new PorterDuffColorFilter(buttonBackgroundColor, PorterDuff.Mode.MULTIPLY));
                 }
             }
             if (buttonSelectedColor != Color.TRANSPARENT) {
@@ -1775,30 +1778,45 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         dialog.show();
     }
 
-    private final Runnable rehideSystemUi = new Runnable() {
-        @Override
-        public void run() {
-            int flags = View.SYSTEM_UI_FLAG_FULLSCREEN |
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.INVISIBLE;
-
-            SDLActivity.this.getWindow().getDecorView().setSystemUiVisibility(flags);
+    protected final void setSystemBars(boolean fullscreen) {
+        // Install the decor before requesting the controller, especially on Android 16.
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT < 30) {
+            setLegacySystemBars(decor, fullscreen);
+            return;
         }
-    };
+        WindowInsetsController controller = decor.getWindowInsetsController();
+        if (controller == null) return;
+        if (fullscreen) {
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsets.Type.systemBars());
+        } else {
+            controller.show(WindowInsets.Type.systemBars());
+        }
+    }
 
-    public void onSystemUiVisibilityChange(int visibility) {
-        if (SDLActivity.mFullscreenModeActive && ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0 || (visibility & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0)) {
+    private final Runnable rehideSystemUi = () -> setSystemBars(true);
 
-            Handler handler = getWindow().getDecorView().getHandler();
-            if (handler != null) {
-                handler.removeCallbacks(rehideSystemUi); // Prevent a hide loop.
-                handler.postDelayed(rehideSystemUi, 2000);
+    // Android 8–10 lack WindowInsetsController and its transient-bars behavior.
+    @SuppressWarnings("deprecation")
+    private void setLegacySystemBars(View decor, boolean fullscreen) {
+        commandHandler.removeCallbacks(rehideSystemUi);
+        int hidden = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        if (fullscreen) {
+            flags |= hidden | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        }
+        decor.setOnSystemUiVisibilityChangeListener(fullscreen ? visibility -> {
+            if ((visibility & hidden) != hidden) {
+                commandHandler.removeCallbacks(rehideSystemUi);
+                commandHandler.postDelayed(rehideSystemUi, 2000);
             }
-
-        }
+        } : null);
+        decor.setSystemUiVisibility(flags);
+        Window window = getWindow();
+        window.addFlags(fullscreen ? WindowManager.LayoutParams.FLAG_FULLSCREEN : WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+        window.clearFlags(fullscreen ? WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN : WindowManager.LayoutParams.FLAG_FULLSCREEN);
     }
 
     /**
@@ -1829,13 +1847,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         Bitmap bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888);
         ++mLastCursorID;
 
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mCursors.put(mLastCursorID, PointerIcon.create(bitmap, hotSpotX, hotSpotY));
-            } catch (Exception e) {
-                return 0;
-            }
-        } else {
+        try {
+            mCursors.put(mLastCursorID, PointerIcon.create(bitmap, hotSpotX, hotSpotY));
+        } catch (Exception e) {
             return 0;
         }
         return mLastCursorID;
@@ -1845,11 +1859,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static void destroyCustomCursor(int cursorID) {
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mCursors.remove(cursorID);
-            } catch (Exception e) {
-            }
+        try {
+            mCursors.remove(cursorID);
+        } catch (Exception e) {
         }
         return;
     }
@@ -1859,13 +1871,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static boolean setCustomCursor(int cursorID) {
 
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mSurface.setPointerIcon(mCursors.get(cursorID));
-            } catch (Exception e) {
-                return false;
-            }
-        } else {
+        try {
+            mSurface.setPointerIcon(mCursors.get(cursorID));
+        } catch (Exception e) {
             return false;
         }
         return true;
@@ -1938,12 +1946,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             cursor_type = 1014; //PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW;
             break;
         }
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mSurface.setPointerIcon(PointerIcon.getSystemIcon(getContext(), cursor_type));
-            } catch (Exception e) {
-                return false;
-            }
+        try {
+            mSurface.setPointerIcon(PointerIcon.getSystemIcon(getContext(), cursor_type));
+        } catch (Exception e) {
+            return false;
         }
         return true;
     }
@@ -1952,11 +1958,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static void requestPermission(String permission, int requestCode) {
-        if (Build.VERSION.SDK_INT < 23 /* Android 6.0 (M) */) {
-            nativePermissionResult(requestCode, true);
-            return;
-        }
-
         Activity activity = getContext();
         if (activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(new String[]{permission}, requestCode);
@@ -2129,14 +2130,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static String getPreferredLocales() {
         String result = "";
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7 (N) */) {
-            LocaleList locales = LocaleList.getAdjustedDefault();
-            for (int i = 0; i < locales.size(); i++) {
-                if (i != 0) result += ",";
-                result += formatLocale(locales.get(i));
-            }
-        } else if (mCurrentLocale != null) {
-            result = formatLocale(mCurrentLocale);
+        LocaleList locales = LocaleList.getAdjustedDefault();
+        for (int i = 0; i < locales.size(); i++) {
+            if (i != 0) result += ",";
+            result += formatLocale(locales.get(i));
         }
         return result;
     }
@@ -2201,12 +2198,12 @@ class SDLClipboardHandler implements
        mClipMgr.addPrimaryClipChangedListener(this);
     }
 
+    void release() {
+        mClipMgr.removePrimaryClipChangedListener(this);
+    }
+
     public boolean clipboardHasText() {
-        if (Build.VERSION.SDK_INT >= 28 /* Android 9 (P) */) {
-            return mClipMgr.hasPrimaryClip();
-        } else {
-            return mClipMgr.hasText();
-        }
+        return mClipMgr.hasPrimaryClip();
     }
 
     public String clipboardGetText() {

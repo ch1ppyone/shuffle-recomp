@@ -1,14 +1,20 @@
-# Cross-compile the Windows x86_64 port from macOS with MinGW-w64.
+# Cross-compile from macOS with MinGW-w64 after dc.py setup (see docs/BUILD.md).
+# Build the translator for the host. A Windows .exe cannot generate the sources on macOS.
 #
+#   cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_BUILD_TESTS=OFF
+#   cmake --build build-host --target dream-translate --parallel 3
+#   deps="$PWD/.dreamcomp/win-deps"
 #   cmake -S . -B build-win -G Ninja \
 #     -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw64.cmake \
-#     -DDREAM_RENDERER=ON -DDREAMCOMP_FRONTEND=OFF \
-#     -DSDL3_DIR="$PWD/.dreamcomp/win-deps/sdl3/lib/cmake/SDL3"
+#     -DCMAKE_BUILD_TYPE=Release -DDREAM_RENDERER=ON -DDREAM_WERROR=ON \
+#     -DDREAM_BUILD_TESTS=OFF -DDREAM_WINDOWS_DEPS="$deps" \
+#     -DDREAM_TRANSLATE_TOOL="$PWD/build-host/dreamcomp/engine/translator/dream-translate" \
+#     -DSDL3_DIR="$deps/sdl3/lib/cmake/SDL3"
+#   cmake --build build-win --target sonicshuffle_boot chdr --parallel 3
 #
-# The Windows build needs a Windows SDL3 (built with this same toolchain, see
-# tools/build-windows-deps.sh) and a Vulkan import library. The host's macOS
-# SDL3/Vulkan must not be picked up: that is why the search root is the staged
-# dependency directory and not /opt/homebrew.
+# Stage Windows x64 SDL3 (MinGW) under $deps/sdl3, Vulkan headers under
+# $deps/include/{vulkan,vk_video} and the import library at $deps/lib/libvulkan-1.a.
+# Only glslc and the translator run on the host. Do not link the macOS libraries.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 
@@ -23,7 +29,6 @@ set(CMAKE_RANLIB ${_mingw}-ranlib)
 # the exe plus SDL3.dll (already copied by the build) and nothing from the MinGW installation.
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-static")
 
-# Where tools/build-windows-deps.sh stages SDL3 and the Vulkan import library.
 set(DREAM_WINDOWS_DEPS "${CMAKE_CURRENT_LIST_DIR}/../.dreamcomp/win-deps" CACHE PATH
     "Staged Windows dependencies (SDL3, Vulkan import library)")
 

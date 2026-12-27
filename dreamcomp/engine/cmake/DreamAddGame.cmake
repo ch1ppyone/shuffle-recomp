@@ -125,7 +125,13 @@ function(dream_add_game id)
       PROPERTIES COMPILE_DEFINITIONS "main=dream_main")
     set_target_properties(${id}_boot PROPERTIES OUTPUT_NAME main PREFIX "lib")
   else()
+    # The port and the game can both link the renderer and runtime.
+    cmake_policy(PUSH)
+    if(APPLE AND POLICY CMP0156)
+      cmake_policy(SET CMP0156 NEW)
+    endif()
     add_executable(${id}_boot ${DREAM_ROOT}/runtime/boot/boot_main.cpp ${_units})
+    cmake_policy(POP)
   endif()
   target_link_libraries(${id}_boot PRIVATE dream::runtime dream::translator)
   # --window needs the Vulkan backend, which is optional (render/CMakeLists.txt returns early when

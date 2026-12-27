@@ -14,6 +14,8 @@ layout(push_constant) uniform Push {
     vec4 fog_vert;    // used by the fragment shader
     vec4 fog_ram;
     vec4 clip;
+    uvec4 lights[2];
+    uvec4 depths;
 } push;
 
 layout(location = 0) in vec3 in_pos;   // x, y in pixels; z is 1/w
@@ -26,12 +28,14 @@ layout(location = 0) out vec4 v_base;
 layout(location = 1) out vec4 v_offset;
 layout(location = 2) out vec3 v_uv;  // xy over w, and 1/w in z
 layout(location = 3) out float v_fog;
+layout(location = 4) out vec2 v_screen;
 
 void main() {
     const float inv_w = in_pos.z;
     v_base = in_base * inv_w;
     v_offset = in_offset * inv_w;
     v_uv = vec3(in_uv * inv_w, inv_w);
+    v_screen = in_pos.xy;
     v_fog = in_fog;
     gl_Position = vec4(in_pos.xy * push.scale + push.offset, 0.0, 1.0);
 }

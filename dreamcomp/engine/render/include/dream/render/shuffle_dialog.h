@@ -8,11 +8,15 @@ namespace dream::render::shuffle {
 // Synthetic key, isolated from the guest's mutable 256 x 256 glyph texture.
 constexpr unsigned kanj = 0x04060300, dialog = kanj | (1u << 21);
 
+inline bool original_text() {
+    return std::getenv("SS_ORIGINAL") ||
+           (std::getenv("SS_EN_FONT") && !std::getenv("SS_DIALOG_FONT"));
+}
 
 inline const png::Image* dialog_atlas() {
     static const png::Image image = [] {
         png::Image result;
-        const char* file = std::getenv("SS_EN_FONT");
+        const char* file = std::getenv(original_text() ? "SS_EN_FONT" : "SS_DIALOG_FONT");
         if (!file) file = std::getenv("SS_SAVE_FONT");
         if (file && png::read_file(file,result)
             && result.width == 2048 && result.height == 2048) return result;
@@ -37,11 +41,12 @@ inline void inset_glyph(auto* v) {
 
 // Resolve the live 10 x 10 cache before frame interpolation.
 inline void dialog_text(Frame& frame, const std::uint8_t* ram) {
-    const bool hd = std::getenv("SS_EN_FONT") && dialog_atlas();
+    const bool english = original_text();
+    const bool hd = std::getenv(english ? "SS_EN_FONT" : "SS_DIALOG_FONT") && dialog_atlas();
     for (auto& list : frame.lists) for (auto& p : list) {
         // English MOJI is a separate 8x8 sprite sheet. Map all four corners
         // independently so the two passes use the same inset and shadow placement.
-        if (hd && p.tcw == 0x10064600 && p.count==4 && (p.tsp&63)==0x2d) {
+        if (hd && english && p.tcw == 0x10064600 && p.count==4 && (p.tsp&63)==0x2d) {
             auto* v=frame.vertices.data()+p.first;
             float u=v->u*8, t=v->v*8;
             if (!(u>=0 && u<7.5f && t>=0 && t<7.5f && std::abs(u-std::round(u))<.02f &&
@@ -66,7 +71,8 @@ inline void dialog_text(Frame& frame, const std::uint8_t* ram) {
         const auto* entry = ram + 0x1a5e1c + slot*8;
         const unsigned code = entry[0] | (unsigned(entry[1]) << 8);
         unsigned cell;
-        if (code >= 33 && code <= 125) cell = code;
+        if (!english && code >= 681 && code < 747) cell = 128 + code-681;
+        else if (code >= 33 && code <= 125) cell = code;
         else { inset_glyph(v); continue; }
         p.tcw = dialog;
         for (int i=0;i<4;++i) {

@@ -133,10 +133,10 @@ final class LauncherSettings {
         slider.setContentDescription(title);
         slider.setMax(100);
         slider.setProgress(prefs.getInt(key,fallback));
-        TextView value=label(slider.getProgress()+"%",14,CYAN);
+        TextView value=label(host.getString(R.string.level_percent,slider.getProgress()),14,CYAN);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int n,boolean user) {
-                value.setText(n+"%");
+                value.setText(host.getString(R.string.level_percent,n));
                 if(user) prefs.edit().putInt(key,n).apply();
             }
             public void onStartTrackingTouch(SeekBar s){}
@@ -172,15 +172,6 @@ final class LauncherSettings {
             break;
         case 3:
             toggle("Skip intro","skip",false);
-            if(HdPack.folder().isDirectory()) toggle("HD textures · Offline","hdPack",true);
-            else {
-                TextView download=action("Download HD 4× from GitHub · 2.58 GB");
-                download.setOnClickListener(v -> HdPack.install(host,null));
-                body.addView(download);
-                TextView zip=action("Import both HD ZIPs");
-                zip.setOnClickListener(v -> HdPack.pick(host));
-                body.addView(zip);
-            }
             toggle("HD English dialogue","hdText",true);
             break;
         }

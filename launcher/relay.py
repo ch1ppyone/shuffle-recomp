@@ -14,6 +14,9 @@ from PyQt6.QtWebSockets import QWebSocketServer
 ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 PROTOCOL = 6
 GAME_VERSION = 'USA-5.0'
+MOD_PREFIX = GAME_VERSION + '-SS31-'
+MOD_NAMES = {'M': 'VS-Modes', 'R': 'Characters', 'S': 'Station Square',
+             'C': 'City Escape', 'U': 'Russian'}
 NEUTRAL = 0x808080800000FFFF
 CHECK_INTERVAL = 300
 GRACE = 30
@@ -24,6 +27,38 @@ PAGE = 32
 
 def send(sock, *parts):
     sock.sendTextMessage(json.dumps(parts, separators=(',', ':')))
+
+
+def mod_codes(build):
+    if build == GAME_VERSION:
+        return ''
+    if build.startswith(MOD_PREFIX):
+        match = re.fullmatch(r'(M?R?S?C?U?)-[a-fA-F0-9]{64}', build[len(MOD_PREFIX):])
+        if match and match[1]:
+            return match[1]
+    return None
+
+
+def build_error(host, guest):
+    # Admission always requires the complete build string to match. Only send
+    # labels from the local list, never a peer's build string or digest.
+    required, active = mod_codes(host), mod_codes(guest)
+    if required is not None and active is not None and required != active:
+        hints = []
+        for action, codes, other in (('Enable', required, active), ('Disable', active, required)):
+            names = [MOD_NAMES[key] for key in codes if key not in other]
+            if names:
+                hints.append(action + ' ' + ', '.join(names) + '.')
+        hint = ' '.join(hints)
+    elif required or active:
+        hint = 'The game client or mod files differ. Install the same versions as the host.'
+    elif '-SS30-' in host:
+        hint = 'This room requires the same Station Square LAN build and mod files as the host.'
+    elif '-SS30-' in guest:
+        hint = 'This room uses the original game. Disable Station Square LAN to join.'
+    else:
+        hint = 'Use the same build as the host.'
+    return 'Incompatible game version. ' + hint
 
 
 class Room:
@@ -420,8 +455,14 @@ class Relay(QObject):
                 send(sock, 'error', 'Incompatible online protocol. Update the launcher and server.')
                 return
             if op == 'resume':
-                _, code, token, received = args
+                # Original clients resume without an extra build field.
+                _, code, token, received, build = args + ([GAME_VERSION] if len(args)==4 else [])
+                if not isinstance(build,str):
+                    raise ValueError
                 room = self.rooms.get(code)
+                if room and room.build != build:
+                    send(sock, 'error', build_error(room.build, build))
+                    return
                 if room and room.resume(sock, token, received):
                     entry[0] = room
                     sock.ping()
@@ -433,6 +474,9 @@ class Relay(QObject):
             _,nick,code,build = args
             if not isinstance(build,str) or not 1 <= len(build) <= 96:
                 raise ValueError
+            if build.startswith(MOD_PREFIX) and mod_codes(build) is None:
+                send(sock, 'error', 'Invalid mod selection or build. Update the launcher.')
+                return
             if not isinstance(nick,str) or not isinstance(code,str):
                 raise ValueError
             nick = nick.strip()
@@ -453,7 +497,7 @@ class Relay(QObject):
                 send(sock,'error','Room not found. Check the code and server.')
                 return
             if room.build != build:
-                send(sock,'error','Incompatible game version. Use the same build as the host.')
+                send(sock,'error',build_error(room.build,build))
                 return
             if room.playing or len(room.players)>=4:
                 send(sock,'error','Match in progress.' if room.playing else 'Room is full.')
@@ -503,6 +547,7 @@ class Relay(QObject):
         self.connections.clear()
         self.rooms.clear()
         for sock in sockets:
+            sock.blockSignals(True)
             sock.close()
             sock.deleteLater()
 
