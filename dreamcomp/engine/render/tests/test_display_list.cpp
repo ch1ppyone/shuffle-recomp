@@ -455,32 +455,30 @@ TEST_CASE("display list: a captured Crazy Taxi frame decodes without errors") {
 // The runtime has its own parameter parser, written for timing and statistics and independent of
 // this decoder. Feeding both the same stream and comparing what they counted catches a
 // misunderstanding of the 32/64-byte rules in either one.
-TEST_CASE("display list: agrees with the runtime's independent parser on a captured frame") {
-    const char* path = std::getenv("DREAM_TA_CAPTURE");
-    std::ifstream in(path ? path : "games/crazytaxi/extracted/ta_frame.bin", std::ios::binary);
-    if (!in) {
-        MESSAGE("no captured TA frame; skipping");
-        return;
-    }
-    in.seekg(0, std::ios::end);
-    const std::size_t bytes = static_cast<std::size_t>(in.tellg());
-    in.seekg(0);
-    std::vector<u32> words(bytes / 4, 0);
-    in.read(reinterpret_cast<char*>(words.data()), static_cast<std::streamsize>(bytes));
-
+static void check_runtime_counts(const std::vector<u32>& words) {
     DisplayList dl;
     dl.feed_stream(words.data(), words.size());
 
     dream::pvr::Ta ta;
     ta.reset();
-    for (std::size_t i = 0; i + 8 <= words.size(); i += 8) ta.feed(&words[i]);
-
-    std::uint32_t ta_polygons = 0, ta_sprites = 0, ta_vertices = 0;
-    for (const auto& l : ta.lists) {
-        ta_polygons += l.polygons;
-        ta_sprites += l.sprites;
-        ta_vertices += l.vertices;
+    // ListStats counts sprite headers. A single header can cover many quads.
+    bool sprite = false;
+    ta.on_header = [&](u32, u32 pcw, unsigned) { sprite = (pcw >> 29) == dream::pvr::kSprite; };
+    u32 ta_sprites = 0;
+    for (std::size_t i = 0; i + 8 <= words.size(); i += 8) {
+        const auto* list = ta.current_list < ta.lists.size() ? &ta.lists[ta.current_list] : nullptr;
+        const u32 before = list ? list->vertices : 0;
+        ta.feed(&words[i]);
+        if (list && sprite)
+            ta_sprites += list->vertices - before;
     }
+    u32 ta_polygons = 0, ta_vertices = 0;
+    for (auto list : {dream::pvr::kOpaque, dream::pvr::kTranslucent, dream::pvr::kPunchThrough}) {
+        ta_polygons += ta.lists[list].polygons;
+        ta_vertices += ta.lists[list].vertices;
+    }
+    CHECK(dl.frame().modifiers.size() == ta.lists[dream::pvr::kOpaqueModVol].vertices +
+                                         ta.lists[dream::pvr::kTranslucentModVol].vertices);
     CHECK(ta.invalid == 0);
     CHECK(dl.frame().sprites == ta_sprites);
     // The runtime counts parameters: one vertex parameter per sprite. This decoder expands each
@@ -492,6 +490,33 @@ TEST_CASE("display list: agrees with the runtime's independent parser on a captu
     CHECK(dl.frame().strips + dl.frame().sprites == dl.frame().polygon_count());
     MESSAGE("runtime parser: " << ta_polygons << " polygon headers, " << ta_sprites << " sprites, "
                                << ta_vertices << " vertex parameters");
+}
+
+TEST_CASE("display list: several sprite quads share one header") {
+    Stream s;
+    s.chunk({5u << 29});
+    for (int i = 0; i < 3; ++i) {
+        s.chunk({7u << 29, 0, 0, f2u(1), f2u(8), 0, f2u(1), f2u(8)});
+        s.chunk({f2u(8), f2u(1), 0, f2u(8)});
+    }
+    s.chunk({0});
+    check_runtime_counts(s.words);
+}
+
+TEST_CASE("display list: agrees with the runtime's independent parser on a captured frame") {
+    const char* path = std::getenv("DREAM_TA_CAPTURE");
+    std::ifstream in(path ? path : "games/crazytaxi/extracted/ta_frame.bin", std::ios::binary);
+    if (!in) {
+        MESSAGE("no captured TA frame; skipping");
+        return;
+    }
+    in.seekg(0, std::ios::end);
+    const std::size_t bytes = static_cast<std::size_t>(in.tellg());
+    REQUIRE(bytes % 32 == 0);
+    in.seekg(0);
+    std::vector<u32> words(bytes / 4);
+    REQUIRE(in.read(reinterpret_cast<char*>(words.data()), static_cast<std::streamsize>(bytes)).good());
+    check_runtime_counts(words);
 }
 
 // The seam at --scale 2: a texture the game maps once across a quad must be addressed

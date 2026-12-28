@@ -28,6 +28,8 @@ The game runs ahead-of-time compiled SH-4 code. Every configuration stops at an 
 
 A fresh build of the game and any native extensions is required after this change. The runtime layout has changed. Do not mix older NativeVS objects with new runtime headers. Audio still uses the Dreamcast AICA hardware model, including its ARM7 and DSP.
 
+On Windows, check that the boot and Vulkan rendering units resolve `dream/render/vk/renderer.h` from the same source tree. An older include directory ahead of the current one can change the size of `Renderer` even in a clean build. Test both offline and online clients with `--window` through the title screen. A headless replay skips the affected vertex buffers.
+
 The USA profile translates all 87 disc subprograms. A successful run only covers the paths taken with that disc, inputs and set of mods.
 
 ## Regional clients

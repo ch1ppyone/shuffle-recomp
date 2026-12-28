@@ -1,5 +1,11 @@
 // Harness implementation of the emitted-code ABI: a function table, direct calls, and hard
 // failures for anything that needs the real runtime (exceptions, interrupts, untranslated code).
+// Outside FastReturnBlock a guest task switch has no C++ frames to unwind.
+// Use MinGW's direct jump here only. Interrupt handlers still unwind via exceptions.
+#if defined(__MINGW64__) && defined(__x86_64__)
+#define __USE_MINGW_SETJMP_NON_SEH 1
+#endif
+
 #include <algorithm>
 #include <csetjmp>
 #include <cstdio>

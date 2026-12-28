@@ -21,6 +21,29 @@ const sh4::FunctionEntry overlay_table[] = {{0x8C0F0000u, &fa, sig_a, 2},
                                             {0x8C0F0000u, &fb, sig_b, 2}};
 }  // namespace
 
+TEST_CASE("guest task switches resume the requested code and unwind protected handlers") {
+    BareMemory ram;
+    sh4::Ctx ctx{};
+    constexpr std::uint32_t pc = 0x0C0F1600u;
+    const sh4::FunctionEntry target{pc, [](sh4::Ctx& c, Memory&) { ++c.r[0]; },
+                                    nullptr, 0, pc + 2};
+    sh4::register_functions(&target, 1);
+    sh4::run_guest(ctx, ram, [](sh4::Ctx& c, Memory& m) {
+        sh4::nonlocal_return(c, m, pc);
+    });
+    CHECK(ctx.r[0] == 1);
+    sh4::run_guest(ctx, ram, [](sh4::Ctx& c, Memory& m) {
+        sh4::FastReturnBlock protect;
+        struct Cleanup {
+            sh4::Ctx& c;
+            ~Cleanup() { ++c.r[1]; }
+        } cleanup{c};
+        sh4::nonlocal_return(c, m, pc);
+    });
+    CHECK(ctx.r[0] == 2);
+    CHECK(ctx.r[1] == 1);
+}
+
 TEST_CASE("overlay: one address dispatches to the translation whose code is in RAM") {
     System sys;
     sys.install();

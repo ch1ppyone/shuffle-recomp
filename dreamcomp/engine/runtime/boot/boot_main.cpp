@@ -1120,6 +1120,17 @@ struct Live {
         const bool show_hand = hand && !picking_cards && from_renderer && !overlay_up && !menu.is_open() && hand->visible();
         // An open overlay owns the keyboard and pads; the game keeps running with them released.
         window.set_game_input_blocked(overlay_up);
+        // Fast mode: keep polling at every vblank, but don't queue the same GPU image
+        // twice. Refresh at least every other tick even on a static screen.
+        const bool repeatable = low_power && from_renderer && !await_render && !interpolate &&
+            !offscreen.readback && !overlay_up && !menu.is_open() && !show_hand &&
+            screenshot_at.empty() && !capture_at && !window.pressed(dream::render::vk::Control::ToggleFps) &&
+            !window.pressed(dream::render::vk::Control::Screenshot) &&
+            !window.pressed(dream::render::vk::Control::Capture);
+        const bool repeat = repeatable && rendered && rendered == repeatable_render;
+        repeatable_render = 0;
+        if (repeat)
+            return true;
         if (!smooth60 && interpolate && interp_ready && from_renderer && !offscreen.readback && !show_fps &&
             !menu.is_open() && !overlay_up) {
             interp_ready = false;
@@ -1273,6 +1284,8 @@ struct Live {
         vkCmdEndRenderPass(cmd);
         if (!window.end_frame(image))
             window.recreate_swapchain();
+        else if (repeatable)
+            repeatable_render = rendered;
         last_present = std::chrono::steady_clock::now();
         ++presented;
         if (window.pressed(dream::render::vk::Control::ToggleFps)) {
@@ -1698,6 +1711,11 @@ struct Live {
     // The on-screen counter. Two numbers, because they answer different questions: how smooth it
     // looks (frames actually presented per second of wall clock) and whether it is keeping up
     // (guest time elapsed per second of wall clock, where 1.00x is the console's own pace).
+    const bool low_power = [] {
+        const auto* value = std::getenv("SS_LOW_POWER");
+        return value && *value == '1';
+    }();
+    std::uint64_t repeatable_render = 0;
     bool show_fps = false;
     bool input_polled = false, window_open = true;  // poll_input() (dreamcomp)
     DisplaySync sync;                                // --sync-display (dreamcomp)

@@ -169,6 +169,9 @@ def configure_game(settings, command, env, station=None, resume=False, russian=N
     store = slots(station is not None, ''.join(station.packs) if station else '',
                   region=source_region, shared=source_region != region)
     route = settings.get('route', 'play')
+    fast = (settings.get('scale') == 1 and not settings['height'] and settings.get('msaa') == 1
+            and settings['af'] == 1 and not settings['edges'] and settings.get('interpolation') == 'off')
+    env['SS_LOW_POWER'] = '1' if fast else '0'
     if (station or source_region != region) and 'SS_ONLINE_PLAYERS' not in env:
         route = 'play'
     menu = (ntsc_resources() if russian and region in ('USA', 'Japan')
@@ -2064,6 +2067,7 @@ class LauncherWindow(QMainWindow):
 
         preset_row = QHBoxLayout()
         preset = QPushButton("Fast  ·  1×")
+        preset.setToolTip("Use native resolution and avoid presenting duplicate frames on slower PCs.")
         preset.setObjectName("secondary")
         preset.setMinimumHeight(34)
         preset.clicked.connect(self._apply_fast_preset)
@@ -2312,10 +2316,13 @@ class LauncherWindow(QMainWindow):
     def _apply_fast_preset(self) -> None:
         self.scale_box.setCurrentIndex(0)
         self.msaa_box.setCurrentIndex(0)
+        self.filter_box.setCurrentIndex(self.filter_box.findData(1))
+        self.edge_box.setChecked(False)
         self.interpolation_box.setCurrentIndex(0)
         self.fullscreen_box.setChecked(False)
-        self.status.setText("Fast preset applied: 1x scale, interpolation off.")
-        self.log.write("fast preset applied: 1x scale, interpolation off")
+        message = "Fast preset applied: 1× scale, 1× filtering, smoothing and interpolation off."
+        self.footer_status.setText(message)
+        self.log.write(message)
 
     def _save_settings(self) -> None:
         self.model.deadzone = int(self.deadzone_slider.value())
@@ -2660,7 +2667,8 @@ class LauncherWindow(QMainWindow):
         self._show_failure_dialog(code, elapsed)
 
     def _show_failure_dialog(self, code: int, elapsed: float) -> None:
-        tail = self._log_tail(24000)
+        # A session log can contain earlier failures and successful Vulkan probes.
+        tail = self._log_tail(24000).rpartition("--- game output ---")[2].strip()
         interesting = [
             line
             for line in tail.splitlines()
@@ -2682,11 +2690,15 @@ class LauncherWindow(QMainWindow):
         ]
         details = "\n".join(interesting[-12:]) or "\n".join(tail.splitlines()[-12:])
         hint = ""
-        if "VK_KHR_surface" in tail or "surface extension" in tail:
+        if "doesn't implement the VK_KHR_surface extension" in tail:
             hint = (
-                "\n\nThe VM's Vulkan driver does not support window surfaces "
-                "(VK_KHR_surface). Enable 3D acceleration and install the VM guest "
-                "tools, or run the game on a Windows PC with a Vulkan-capable GPU."
+                "\n\nUpdate your graphics driver. In a virtual machine, enable "
+                "3D acceleration and install the VM guest tools."
+            )
+        elif code & 0xFFFFFFFF == 0xC0000005:
+            hint = (
+                "\n\nWindows reported an access violation (0xC0000005). "
+                "Please include the full log and your enabled mods in a crash report."
             )
         QMessageBox.warning(
             self,

@@ -795,6 +795,26 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         return r;
     };
     const bool clip_off = std::getenv("DREAM_NO_TILE_CLIP") != nullptr;
+    const bool use_textures = !std::getenv("DREAM_NO_TEXTURES");
+    // Consecutive strips often share the same texture and shader parameters.
+    VkDescriptorSet bound_texture = VK_NULL_HANDLE;
+    PushConstants previous{};
+    bool pushed = false;
+    const auto bind_material = [&](VkDescriptorSet set) {
+        if (!set)
+            set = fallback_set_;
+        if (set && set != bound_texture) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0,
+                                    nullptr);
+            bound_texture = set;
+        }
+        if (!pushed || std::memcmp(&previous, &push, sizeof push) != 0) {
+            vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                               0, sizeof push, &push);
+            previous = push;
+            pushed = true;
+        }
+    };
     VkPipeline bound = VK_NULL_HANDLE;
     modifier_triangles = 0;
     bool volumes_drawn = false;
@@ -808,6 +828,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                 scissor_now = full_scissor;
             }
             draw_modifier_volumes(cmd, frame, geometry, buffer);
+            pushed = false;  // Modifier volumes have their own push constants.
             volumes_drawn = true;
             bound = VK_NULL_HANDLE;
         }
@@ -838,7 +859,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
         // A polygon whose texture could not be decoded draws untextured rather than not at all:
         // a flat shape in the right place says more during bring-up than a hole.
         VkDescriptorSet set = VK_NULL_HANDLE;
-        if (pcw_texture(p.pcw) && !std::getenv("DREAM_NO_TEXTURES")) {
+        if (pcw_texture(p.pcw) && use_textures) {
             const auto it = frame_sets_.find(texture_key(p));
             if (it != frame_sets_.end())
                 set = it->second;
@@ -849,11 +870,6 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
             if (tsp_ignore_texture_alpha(p.tsp))
                 push.mode |= 8;
             ++textured_polygons;
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0,
-                                    nullptr);
-        } else if (fallback_set_) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1,
-                                    &fallback_set_, 0, nullptr);
         }
         // The offset colour exists only for textured polygons (Flycast reads it inside its texture
         // block; an untextured header's offset word is unused).
@@ -889,15 +905,16 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
             ++blended_polygons;
         push.mode |= lights.mask(p);
         push.alpha_ref = geometry.alpha_ref;
-        vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                           0, sizeof push, &push);
+        bind_material(set);
         vkCmdDraw(cmd, p.count, 1, p.first, 0);
         ++drawn_polygons;
         drawn_vertices += p.count;
     }
     vkCmdSetScissor(cmd, 0, 1, &full_scissor);
-    if (!volumes_drawn)
+    if (!volumes_drawn) {
         draw_modifier_volumes(cmd, frame, geometry, buffer);
+        pushed = false;
+    }
 
     if (tri_sort) {
         struct Tri {
@@ -971,7 +988,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                         sorted_bound = pipeline;
                     }
                     VkDescriptorSet set = VK_NULL_HANDLE;
-                    if (pcw_texture(p.pcw) && !std::getenv("DREAM_NO_TEXTURES")) {
+                    if (pcw_texture(p.pcw) && use_textures) {
                         const auto it = frame_sets_.find(texture_key(p));
                         if (it != frame_sets_.end())
                             set = it->second;
@@ -982,11 +999,6 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                         if (tsp_ignore_texture_alpha(p.tsp))
                             push.mode |= 8;
                         ++textured_polygons;
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0,
-                                                1, &set, 0, nullptr);
-                    } else if (fallback_set_) {
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0,
-                                                1, &fallback_set_, 0, nullptr);
                     }
                     if (pcw_offset(p.pcw) && pcw_texture(p.pcw))
                         push.mode |= 16;
@@ -1016,9 +1028,7 @@ void Renderer::draw(VkCommandBuffer cmd, const Frame& frame, const FrameGeometry
                     ++blended_polygons;
                     push.mode |= lights.mask(p);
                     push.alpha_ref = geometry.alpha_ref;
-                    vkCmdPushConstants(cmd, layout_,
-                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                       0, sizeof push, &push);
+                    bind_material(set);
                     vkCmdDrawIndexed(cmd, static_cast<std::uint32_t>((end - first) * 3), 1,
                                      static_cast<std::uint32_t>(first * 3), 0, 0);
                     ++drawn_polygons;

@@ -46,7 +46,8 @@ class StationSlots(Slots):
 # adding new binaries. Other builds keep their exact executable identity.
 ONLINE_NATIVE = frozenset({
     '82fe4db19f9a6106beb9ef9eff35fcd615731c88e40f585c001298d779e44dd7',  # mac
-    '7be2f82a8b9984632a7098f443e1ad145ae4e870e95eeaa5ed7f0a58ad716914',  # windows
+    '1ba25712f48985f7891306e337cc120a315562ac471a644f34c049d469b10dad',  # Windows x64, renderer fix
+    '5a3a7cf7c212c679288fd6b960eed9ddf7ab6c916e9b6633e5cd9fcf4fc19df5',  # Windows x64, Fast
     '4634d6f231a835ba6952282fdbaa320bb4b0436cd193b9b4001f721844d981c4',  # linux
 })
 ONLINE_3_0 = frozenset({

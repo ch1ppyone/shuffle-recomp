@@ -232,7 +232,12 @@ unchanged. Set `DREAM_NO_ANISO=1` before launch to disable anisotropy.
 The 60 FPS option uses the game's original clock. It inserts an intermediate
 view between consecutive 30 Hz draws and leaves native 60 Hz sequences alone.
 It skips interpolation on detected cuts and when a CPU overlay or framebuffer
-write-back requires a readback. The **Fast preset** disables MSAA and interpolation.
+write-back requires a readback. On slower GPUs, try **Video → Fast · 1×**.
+It sets resolution and filtering to 1× and disables MSAA, outline smoothing and interpolation.
+When the game draws the same frame across two refreshes, Fast can reuse the displayed
+image. Input, audio and network updates keep their original timing. Scenes that supply
+a new frame every refresh still display each frame. Press F10 to see the frame rate
+and game speed. A speed of 1.00× means the game clock is keeping up.
 
 ### Android saves
 
