@@ -1,4 +1,4 @@
-"""Find and verify the raw GD-ROM track used by the Dreamcast USA translation."""
+"""Find and verify the raw GD-ROM track for a regional Dreamcast translation patch."""
 from __future__ import annotations
 
 import hashlib
@@ -11,8 +11,13 @@ from concurrent.futures import CancelledError
 from pathlib import Path
 
 TRACK_BYTES = 1_185_760_800
-TRACK_SHA256 = "4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45"
-WRONG_DISC = "Expected the original Sonic Shuffle (USA) MK-51060 V1.000, raw track 3 (2352 bytes per sector)."
+TRACK_REGIONS = {
+    "4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45": "USA",
+    "2b46fdf41e607fcc9c9ecdf1265796a10f5038066dcb37dee95bb14661543b6e": "Europe",
+    "51b3f697982aa1003c5e352de10f77b6af79113b6c7889d85d0caeee08da80cf": "Japan",
+}
+WRONG_DISC = ("Expected Sonic Shuffle USA MK-51060 V1.000, Europe MK-5106050 V1.000 or "
+              "Japan HDR-0125 V1.001, raw track 3 (2352 bytes per sector).")
 
 
 def _gdi_track(image: Path) -> Path:
@@ -86,8 +91,8 @@ def _extract_gdi(image: Path, work: Path, tools: Path, cancelled) -> Path:
     return _gdi_track(output)
 
 
-def get_track(image: Path, work: Path, tools: Path, progress, cancelled) -> Path:
-    """Return a verified original BIN or a raw track in the caller's temporary folder."""
+def get_track(image: Path, work: Path, tools: Path, progress, cancelled) -> tuple[Path, str]:
+    """Return the raw track and its region, verified in a single pass."""
     if cancelled():
         raise CancelledError
     progress(0)
@@ -103,7 +108,7 @@ def get_track(image: Path, work: Path, tools: Path, progress, cancelled) -> Path
     elif suffix == ".bin":
         track = image.resolve()
     else:
-        raise ValueError("Select the original USA CHD, GDI or raw track03.bin.")
+        raise ValueError("Select the original CHD, GDI or raw track03.bin.")
 
     def verify(chunks, output=None):
         digest = hashlib.sha256()
@@ -121,8 +126,10 @@ def get_track(image: Path, work: Path, tools: Path, progress, cancelled) -> Path
                 last = percent
         if cancelled():
             raise CancelledError
-        if size != TRACK_BYTES or digest.hexdigest() != TRACK_SHA256:
+        region = TRACK_REGIONS.get(digest.hexdigest())
+        if size != TRACK_BYTES or not region:
             raise ValueError(WRONG_DISC)
+        return region
 
     if chd:
         with chd.ChdImage(str(image)) as disc:
@@ -131,11 +138,11 @@ def get_track(image: Path, work: Path, tools: Path, progress, cancelled) -> Path
                     or raw.sectors * raw.sector_size != TRACK_BYTES):
                 raise ValueError(WRONG_DISC)
             with track.open("xb", buffering=1024 * 1024) as output:
-                verify(disc.iter_track_raw(raw), output)
+                region = verify(disc.iter_track_raw(raw), output)
     else:
         if not track.is_file() or track.stat().st_size != TRACK_BYTES:
             raise ValueError(WRONG_DISC)
         with track.open("rb") as stream:
-            verify(iter(lambda: stream.read(1024 * 1024), b""))
+            region = verify(iter(lambda: stream.read(1024 * 1024), b""))
     progress(55)
-    return track
+    return track, region

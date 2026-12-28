@@ -46,7 +46,21 @@
 
 ### Экспорт диска для Dreamcast или Flycast
 
-Для **Extras → Dreamcast → Export Russian CDI · Alpha 4.3.2** нужен оригинальный диск США MK-51060 V1.000. Выберите CHD, GDI с дорожками или третью дорожку BIN с секторами по 2352 байта. Оставьте 2 ГБ свободного места и выберите новое имя файла CDI. Патч входит в настольные сборки 3.0. В версии 4.3.2 исправлены переход из тоннеля и титры на Dreamcast. Текст и графика совпадают с 4.3.1.
+Для отдельного образа Dreamcast подойдёт любой из трёх дисков из таблицы в начале инструкции. В обновлённых сборках 3.0 для Windows, macOS и Linux уже есть все три патча. Для игры в рекомп на компьютере или Android достаточно установить [Russian-3.0.zip](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) через **Mods**.
+
+1. Откройте **Extras → Dreamcast → Export Russian CDI · Alpha 4.3.2**.
+2. Выберите исходный CHD, файл GDI с дорожками в той же папке или оригинальную третью дорожку `track03.bin` с секторами по 2352 байта. Лаунчер проверит третью дорожку и сам выберет патч для вашего региона.
+3. Укажите новое имя файла `.cdi` на диске с 2 ГБ свободного места. Дождитесь сообщения **Russian CDI verified and saved**. Исходный образ сохранится. Существующий файл лаунчер не перезапишет.
+
+В загрузочном заголовке CDI сохраняется регион исходного диска. Все три образа используют код и файлы американской версии. Текст и графика переведены на русский, озвучка осталась американской. В Alpha 4.3.2 исправлены переход из тоннеля и титры на Dreamcast. Текст и графика совпадают с пакетом 4.3.1 для рекомпа.
+
+Все три образа проверили в Flycast с BIOS Dreamcast до первых русских реплик в сюжетном режиме. На физической консоли этот выпуск пока не проверяли. Для запуска с CD-R нужна поддержка MIL-CD.
+
+[Все три патча и обе инструкции](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Alpha4.3.2-All-Regions.zip) · [PDF на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf) · [English PDF](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf)
+
+Для ручной установки выберите один патч под свой диск. Команды xdelta3 приведены на стр. 3, размеры файлов и контрольные суммы SHA-256 — на стр. 4.
+
+[USA .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) · [Europe .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) · [Japan .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta)
 
 ## Ролики и логотип
 

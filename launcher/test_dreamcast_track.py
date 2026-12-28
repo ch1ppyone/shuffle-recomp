@@ -27,7 +27,7 @@ class TrackTests(unittest.TestCase):
         self.raw.write_bytes(self.data)
         self.events = []
         values = patch.multiple(tracks, TRACK_BYTES=len(self.data),
-                                TRACK_SHA256=hashlib.sha256(self.data).hexdigest())
+                                TRACK_REGIONS={hashlib.sha256(self.data).hexdigest(): "USA"})
         values.start()
         self.addCleanup(values.stop)
 
@@ -42,7 +42,7 @@ class TrackTests(unittest.TestCase):
         self.descriptor('3 45000 4 2352 "track 03.BIN" 0')
         for image in (self.gdi, self.raw):
             self.events.clear()
-            self.assertEqual(self.get(image), self.raw)
+            self.assertEqual(self.get(image), (self.raw, "USA"))
             self.assertEqual(self.events, sorted(set(self.events)))
             self.assertEqual((self.events[0], self.events[-1]), (0, 55))
         self.assertEqual(list(self.work.iterdir()), [])
@@ -86,7 +86,7 @@ class TrackTests(unittest.TestCase):
         disc = SimpleNamespace(hd_track=raw, iter_track_raw=lambda t: iter((self.data[:2352], self.data[2352:])))
         backend = SimpleNamespace(ChdImage=lambda path: nullcontext(disc))
         with patch.object(tracks, "_chd_backend", return_value=backend):
-            self.assertEqual(self.get(image).read_bytes(), self.data)
+            self.assertEqual(self.get(image)[0].read_bytes(), self.data)
             self.assertEqual(self.events, [0, 27, 54, 55])
             self.events.clear()
             (self.work / "track03.bin").unlink()
@@ -119,7 +119,7 @@ class TrackTests(unittest.TestCase):
         with patch.object(tracks, "_chd_backend", return_value=None), \
                 patch.dict(os.environ, DCDISC_CHDMAN="chdman"), \
                 patch.object(tracks.subprocess, "Popen", return_value=nullcontext(job)):
-            self.assertEqual(self.get(image), raw)
+            self.assertEqual(self.get(image), (raw, "USA"))
             raw.write_bytes(self.data[::-1])
             with self.assertRaisesRegex(ValueError, "MK-51060"):
                 self.get(image)

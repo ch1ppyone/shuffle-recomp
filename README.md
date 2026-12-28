@@ -57,7 +57,7 @@ Install one application for your platform and select one supported image. The la
 
 On Europe and Japan, the launcher uses the bundled `Europe.sscompat` or `Japan.sscompat` patch and your disc to prepare a local cache for the shared client. Allow up to **1.1 GB per region** in addition to the image and your packs. Let preparation finish. If a local save seems to have disappeared, return to the same disc, gameplay packs and movie setting you used to start that game.
 
-With **Russian** enabled, USA and Japan gain a **Language** entry below **File Select**. Europe gains a fifth language in its existing menu. Selecting a language restarts the game. Check your slot again when the menu returns. [Exporting a Russian Dreamcast disc](#export-a-russian-dreamcast-disc) is a separate, USA-only feature.
+With **Russian** enabled, USA and Japan gain a **Language** entry below **File Select**. Europe gains a fifth language in its existing menu. Selecting a language restarts the game. Check your slot again when the menu returns. [Exporting a Russian Dreamcast disc](#export-a-russian-dreamcast-disc) is a separate desktop option for all three regions.
 
 For a build from source, see [regional clients and optional data](docs/BUILD.md#regional-clients). Release downloads below refer to the full distribution.
 
@@ -135,16 +135,19 @@ Under **Extras → Title screen logo**, choose **Original · Dreamcast** or **Ne
 
 ### Export a Russian Dreamcast disc
 
-Open **Extras → Dreamcast → Export Russian CDI** on desktop. Select an original USA
-CHD, GDI with its tracks, or the raw third track (2352 bytes per sector). If prompted,
-select `Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta`. Choose a new filename on a
-drive with at least 2 GB free. The launcher checks the source, patch and output.
+**Windows, macOS and Linux** can export a Russian Alpha 4.3.2 disc from any [supported USA, European or Japanese copy](#supported-discs). The latest desktop archives include all three patches. For the recompiled game on desktop or Android, install [Russian-3.0.zip](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) directly in **Mods**.
 
-The output is a standalone Alpha 4.3.2 CDI for Flycast or a MIL-CD compatible Dreamcast.
-Hardware testing is pending. For the recompiled game on desktop or Android, use the Russian ZIP with any supported image.
+1. Open **Extras → Dreamcast → Export Russian CDI · Alpha 4.3.2**.
+2. Select your original CHD, a GDI with its tracks alongside it, or the raw third track (`track03.bin`, 2,352 bytes per sector). The launcher checks track 3 and picks the matching patch.
+3. Choose a new `.cdi` filename on a drive with **2 GB free**. Wait for **Russian CDI verified and saved**. The launcher leaves the source intact and refuses to overwrite an existing file.
 
-[Download the standalone patch with both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-Alpha4.3.2-Patch.zip) · [Individual xdelta file](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta)
-See [build dependencies and verification](docs/BUILD.md#dreamcast-translation).
+The CDI keeps the original disc’s boot header and region. All three versions use the US game code and files with Russian text and graphics and the original US voice tracks. We tested all three images in Flycast with a Dreamcast BIOS through the first Russian dialogue in Story Mode. Physical hardware remains untested. CD-R use requires MIL-CD support.
+
+[All three patches and both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Alpha4.3.2-All-Regions.zip) · [English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) · [Инструкция на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf)
+
+For manual installation, use the patch for your disc with xdelta3. Page 3 of either guide has the commands. Page 4 lists the file sizes and SHA-256 checksums.
+
+[USA .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) · [Europe .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) · [Japan .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) · [Build requirements](docs/BUILD.md#dreamcast-translation)
 
 ### RecompLauncher
 

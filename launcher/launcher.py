@@ -35,7 +35,7 @@ if __package__:
     from .profiles import Slots, publish
     from .station import Station, StationSlots, compose_textures, GAME_PACKS, selection, translation
     from .packs import controls as install_controls, upscale_folder, run_progress
-    from .dreamcast import PATCH, export_cdi
+    from .dreamcast import PATCHES, export_cdi
 else:
     import disc_compat, ntsc_language
     from disc_region import identify
@@ -46,7 +46,7 @@ else:
     from profiles import Slots, publish
     from station import Station, StationSlots, compose_textures, GAME_PACKS, selection, translation
     from packs import controls as install_controls, upscale_folder, run_progress
-    from dreamcast import PATCH, export_cdi
+    from dreamcast import PATCHES, export_cdi
 
 from PyQt6.QtCore import QObject, QThread, QTimer, Qt, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QFont, QKeyEvent, QTextCursor, QTextOption
@@ -1587,19 +1587,19 @@ class LauncherWindow(QMainWindow):
     def _export_dreamcast(self):
         title = 'Dreamcast · Russian Alpha 4.3.2'
         source, _ = QFileDialog.getOpenFileName(
-            self, 'Select Sonic Shuffle USA · MK-51060 V1.000', self.disc_edit.text(),
+            self, 'Select Sonic Shuffle · USA, Europe or Japan', self.disc_edit.text(),
             'Original Dreamcast disc (*.chd *.gdi *.bin)')
         if not source:
             return
         tools = app_dir() / 'tools'
-        patch = tools / PATCH
-        if not patch.is_file():
-            selected, _ = QFileDialog.getOpenFileName(self, f'Select {PATCH}', '', 'Translation (*.xdelta)')
+        patch = None
+        if not any((tools / item.name).is_file() for item in PATCHES.values()):
+            selected, _ = QFileDialog.getOpenFileName(self, 'Select the translation patch for your disc region', '', 'Translation (*.xdelta)')
             if not selected:
                 return
             patch = Path(selected)
         name, _ = QFileDialog.getSaveFileName(
-            self, 'Save a new Russian CDI', str(Path(source).with_name('Sonic-Shuffle-USA-RU-alpha4.3.2.cdi')),
+            self, 'Save a new Russian CDI', str(Path(source).with_name('Sonic-Shuffle-RU-alpha4.3.2.cdi')),
             'DiscJuggler (*.cdi)', options=QFileDialog.Option.DontConfirmOverwrite)
         if not name:
             return
@@ -1613,7 +1613,7 @@ class LauncherWindow(QMainWindow):
         def finished(path):
             QMessageBox.information(self, title, f'Russian CDI verified and saved.\n{path}')
 
-        run_progress(self, title, 'Checking the USA disc and creating a Russian CDI…', task, finished)
+        run_progress(self, title, 'Checking the disc region and creating a Russian CDI…', task, finished)
 
     def _extras(self):
         page, _, body = self._scroll_page()
@@ -1638,7 +1638,7 @@ class LauncherWindow(QMainWindow):
         install_controls(self, layout, assets(), data_dir() / 'Textures/HD-4x-v1', self.pack, enable_hd, 'HD')
         body.addWidget(card)
         card, layout = self._card('DREAMCAST')
-        hint = QLabel('Create a separate Russian disc for Dreamcast or Flycast from an original USA CHD, GDI or track 3 BIN. Allow 2 GB of free space.')
+        hint = QLabel('USA, Europe or Japan · Select an original CHD, GDI or track 3 BIN. The patch is selected automatically. The CDI keeps the disc region and uses the translated US game. Allow 2 GB free.')
         hint.setWordWrap(True)
         layout.addWidget(hint)
         export = QPushButton('Export Russian CDI · Alpha 4.3.2')

@@ -75,18 +75,25 @@ For macOS, run `bash scripts/build-macos.sh` in the prepared regional copies fir
 
 ## Dreamcast translation
 
-The desktop export requires xdelta3 with LZMA. Use a copy on PATH or place it in
-`tools` next to the game directory. CHD input also requires libchdr or chdman.
-For macOS, the tools directory is `Sonic Shuffle Recompiled.app/Contents/Resources/tools`.
-Stage any bundled tools, their libraries and license material before code signing.
-The optional patch can be placed there or selected in the export dialog.
-Keep the delta and all game images outside the source tree.
+The desktop launcher's **Extras → Dreamcast → Export Russian CDI** action accepts a supported USA, European or Japanese disc in CHD, GDI or raw track 3 BIN format. It needs xdelta3 with LZMA support on `PATH` or in the packaged `tools` directory. Reading CHD also requires libchdr or chdman.
 
-| Alpha 4.3.2 file | SHA-256 |
-| --- | --- |
-| Original USA track 3 | `4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45` |
-| Translation delta | `e681ac20ea421863bf9722247dc5a40f48cb00d4effb979c1c21bd06027603a9` |
-| Exported CDI | `ab0028c1379ad6cf6bd06bad58473cda204d466d3952dc37f065e926f353af33` |
+For a full desktop build, extract the three `.xdelta` files from the [Alpha 4.3.2 bundle](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Alpha4.3.2-All-Regions.zip) into `tools` next to the packaged `game` directory. Keep their filenames intact. On macOS use `Sonic Shuffle Recompiled.app/Contents/Resources/tools`. Include the tools, shared libraries and licenses before signing. Keep the patches and all disc images outside the source tree.
+
+When no known patch is present, the launcher prompts for an individual `.xdelta`. If any patch is bundled, the launcher expects the matching file in `tools` for the detected region. An incomplete bundle fails for the missing regions. See [the English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) or [the Russian guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf) for manual commands.
+
+The launcher identifies the source by the size and SHA-256 of raw track 3 (1,185,760,800 bytes, 2,352 bytes per sector). It verifies the selected patch and checks the 409,440,951-byte CDI before saving it. The CDI preserves the source region in its boot header. Every region uses the translated US game and US voice tracks.
+
+| Region | Alpha 4.3.2 file | SHA-256 |
+| --- | --- | --- |
+| USA | Raw track 3 | `4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45` |
+| USA | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) | `e681ac20ea421863bf9722247dc5a40f48cb00d4effb979c1c21bd06027603a9` |
+| USA | Exported CDI | `ab0028c1379ad6cf6bd06bad58473cda204d466d3952dc37f065e926f353af33` |
+| Europe | Raw track 3 | `2b46fdf41e607fcc9c9ecdf1265796a10f5038066dcb37dee95bb14661543b6e` |
+| Europe | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) | `9b930a4161987031c357697f0f8dabf845ffea05f283efdef78883062e8a20b0` |
+| Europe | Exported CDI | `2a1ad9f2f167cd4f8fbb41c9d0e8a16483481975d650c6e01b703bf0c97107ba` |
+| Japan | Raw track 3 | `51b3f697982aa1003c5e352de10f77b6af79113b6c7889d85d0caeee08da80cf` |
+| Japan | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) | `25af8e6064e74dc100dac4e03963c78cc3eceefd3ce5613ce92f1c174cb5baea` |
+| Japan | Exported CDI | `b5b5d200482a427bb2874bed602691a20af4eb9c1ec40d25d8d74a264a1a33a5` |
 
 ## Android arm64
 
