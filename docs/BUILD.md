@@ -77,23 +77,23 @@ For macOS, run `bash scripts/build-macos.sh` in the prepared regional copies fir
 
 The desktop launcher's **Extras → Dreamcast → Export Russian CDI** action accepts a supported USA, European or Japanese disc in CHD, GDI or raw track 3 BIN format. It needs xdelta3 with LZMA support on `PATH` or in the packaged `tools` directory. Reading CHD also requires libchdr or chdman.
 
-For a full desktop build, extract the three `.xdelta` files from the [Alpha 4.3.2 bundle](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Alpha4.3.2-All-Regions.zip) into `tools` next to the packaged `game` directory. Keep their filenames intact. On macOS use `Sonic Shuffle Recompiled.app/Contents/Resources/tools`. Include the tools, shared libraries and licenses before signing. Keep the patches and all disc images outside the source tree.
+For a full desktop build, extract the three `.xdelta` files from the [1.0 bundle](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-1.0-All-Regions.zip) into `tools` next to the packaged `game` directory. Keep their filenames intact. On macOS use `Sonic Shuffle Recompiled.app/Contents/Resources/tools`. Include the tools, shared libraries and licenses before signing. Keep the patches and all disc images outside the source tree.
 
 When no known patch is present, the launcher prompts for an individual `.xdelta`. If any patch is bundled, the launcher expects the matching file in `tools` for the detected region. An incomplete bundle fails for the missing regions. See [the English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) or [the Russian guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf) for manual commands.
 
 The launcher identifies the source by the size and SHA-256 of raw track 3 (1,185,760,800 bytes, 2,352 bytes per sector). It verifies the selected patch and checks the 409,440,951-byte CDI before saving it. The CDI preserves the source region in its boot header. Every region uses the translated US game and US voice tracks.
 
-| Region | Alpha 4.3.2 file | SHA-256 |
+| Region | 1.0 file | SHA-256 |
 | --- | --- | --- |
 | USA | Raw track 3 | `4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45` |
-| USA | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) | `f49992bdf62e59f8842d1372123ab32dde697aa6b90f695a418cc91100fdcff6` |
-| USA | Exported CDI | `8f7ec9710f028d71c1d40fe970166ed2acea0bdf4406b6a7b13e89a3509650b5` |
+| USA | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-1.0-track3.xdelta) | `523364240cbabebec841bbc46ad365f9558564bbe3264b543632a4a81b682a87` |
+| USA | Exported CDI | `52428ee45d18459d50bca64bd228bea2c6ca03d4d5114a17b5d042bb1c65a9f3` |
 | Europe | Raw track 3 | `2b46fdf41e607fcc9c9ecdf1265796a10f5038066dcb37dee95bb14661543b6e` |
-| Europe | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) | `f69b4f297f3e06769aa2be6c2576773948dd18723e22700362e9818d4ec25fb6` |
-| Europe | Exported CDI | `fe05fd6ae48bfa770a837158dbc398231a3375bd6aa4d11361aeed6873178168` |
+| Europe | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-1.0-track3.xdelta) | `db351821fd532a4f6ab7ee8e0ccb1377b3bf70e44b670af91eaf571b1e5e329b` |
+| Europe | Exported CDI | `b65384a63291e422255a51374cbb4b9a3128e4868dfd2d3c54d62abd75c0ecdc` |
 | Japan | Raw track 3 | `51b3f697982aa1003c5e352de10f77b6af79113b6c7889d85d0caeee08da80cf` |
-| Japan | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) | `6a45b1f9bc520e1fee2ff3f54e0a1efd80f5171f914913f8bf3d6ddadb8a8df2` |
-| Japan | Exported CDI | `fe95c2509027b7d26912c3bfa32c1da6f41564c9bf581a6704c666e3a9868ae7` |
+| Japan | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-1.0-track3.xdelta) | `5c22cedd97390a3e513a3f173e441ff23b446f8bf2d1ffa8a6dc9a1caa69c287` |
+| Japan | Exported CDI | `10fbdfd8a6d4f4d1abd5439d42fab6f9463d2e36b02aaf7b355f34a024c5e31e` |
 
 ## Android arm64
 

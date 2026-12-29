@@ -413,13 +413,24 @@ def translation(folder):
     return root
 
 
-def compose_textures(hd, russian=None, station=None, env=None, temporary=None, *, station_hd=None):
+def regional_credits(russian, region):
+    if not russian or region not in ('Japan', 'Europe'):
+        return None
+    path = russian / 'Credits' / (region + '.ru')
+    if not path.is_file() or path.is_symlink() or not 60 < path.stat().st_size <= 8192:
+        return None
+    with path.open('rb') as stream:
+        return path if stream.readline(32) == f'SSCR1 {region}\n'.encode('ascii') else None
+
+
+def compose_textures(hd, russian=None, station=None, env=None, temporary=None, *, station_hd=None, region='USA'):
     # The renderer has one texture index, keyed by the 16-digit hash, not the filename.
     high_res = bool(hd or (env and env.get('SS_MOD_HD') == '1'))
-    layers = [p for p in (hd, russian and russian / ('Textures-HD' if high_res else 'Textures'), station, station_hd) if p]
+    localized = russian and russian / ('Textures-HD' if high_res else 'Textures')
+    layers = [p for p in (hd, localized, station, station_hd) if p]
     if not layers:
         return None, temporary
-    if len(layers) == 1:
+    if len(layers) == 1 and (not localized or region == 'USA'):
         return layers[0], temporary
     index = {}
     for folder in layers:
@@ -434,6 +445,9 @@ def compose_textures(hd, russian=None, station=None, env=None, temporary=None, *
                 info = path.stat()
                 digest.update(f'{key}:{info.st_size}:{info.st_mtime_ns}\n'.encode())
             env['SS_MOD_SIGNATURE'] += ';HD:' + digest.hexdigest()
+        # Older packs use Q for Д and do not supply regional role tables.
+        if folder == localized and region != 'USA' and not regional_credits(russian, region):
+            entries.pop('73fe43cb5f8c8fe8', None)
         index.update(entries)
     if env is not None:
         env['SS_TEXTURE_LAYERS'] = '1'

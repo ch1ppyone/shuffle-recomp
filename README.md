@@ -26,7 +26,9 @@
 
 **New in 3.0** · Play with up to 27 characters, watch Station Square flood over seven stages, or race downhill in City Escape. Each addition is optional. For a first game, download just the application for your device and select your own disc.
 
-**Updating an existing 3.0 installation?** Finish your match and back up your saves. Install the latest client, then download **Russian text and textures** again in **Mods** if you use it. The updated [Russian ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) fixes a loading screen error that could stop City Escape with Characters enabled. Other packs can stay installed. For Dreamcast, export a fresh CDI from your original disc to get the same fix.
+**Русская локализация 1.0 для Dreamcast**. [Скачайте патчер для Windows, macOS или Linux](#standalone-dreamcast-patcher) либо [архив с тремя патчами xdelta и инструкциями](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-1.0-All-Regions.zip). Для установки нужен свой диск США, Европы или Японии. Мы уточнили диалоги по японскому оригиналу, обновили подписи к снимкам в альбоме и перевели финальные титры. [Инструкция на русском](launcher/STATION.md).
+
+**Updating an existing 3.0 installation?** Finish your match and back up your saves. Install the latest client, then download [Russian text and textures](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) again in **Mods** if you use it. Other packs can stay installed. For Dreamcast, create a fresh CDI from your original disc to get the new localization.
 
 **Upgrading from 0.2.0?** Finish any ongoing match in the old build, back up your saves and extract 3.0 into a fresh folder. Keep the previous installation until you have checked your slots. Update everyone in an online group together. On Android, read [which APK to install](#android-saves) before changing anything.
 
@@ -131,27 +133,35 @@ Steer with the stick or D-pad, press **A** to ram and **B** to jump. Jump throug
 
 ### Movies, textures and title screen
 
-On desktop, uncheck **Game → Skip intro** to see the opening. The six original 320 × 240 movies play in a centred 640 × 480 area. **AI Upscale** plays them at 1440 × 1080 in 4:3 with the original game audio. Windows uses Media Foundation for playback.
+On desktop, uncheck **Game → Skip intro** to see the opening. The six original 320 × 240 movies play in a centred 640 × 480 area. **AI Upscale** plays them at 1440 × 1080 in 4:3 with the original game audio. Windows uses Media Foundation for playback. The updated player handles format changes and decoders that report 1088 rows for a 1080-line frame.
 
-You can enable **AI Upscale** on its own. If you updated over an older installation, check that **Mods → AI Upscale** points to the folder containing `MV000.mp4` through `MV005.mp4`. Start **Launch Game** with **Skip intro** off. The game log records the selected folder and whether the intro was skipped. A message such as `Movie MV000: using the original video.` means the game fell back to the original movie.
+You can enable **AI Upscale** on its own. If you updated over an older installation, check that **Mods → AI Upscale** points to the folder containing `MV000.mp4` through `MV005.mp4`. Start **Launch Game** with **Skip intro** off. The game log records the selected folder and whether the intro was skipped. On Windows, look for `Movie MV000: AI Upscale active` followed by the resolution and pixel format. If the log says `Movie MV000: using the original video.`, the game played the original movie. Include the preceding decoder messages when reporting a problem.
 
 Under **Extras → Title screen logo**, choose **Original · Dreamcast** or **New · Recompiled**. For the HD assets bundled with Station Square and City Escape, enable **HD texture pack** and leave the folder empty. The [two-part HD download](#hd-textures) covers the original game.
 
 ### Export a Russian Dreamcast disc
 
-**Windows, macOS and Linux** can export a Russian Alpha 4.3.2 disc from any [supported USA, European or Japanese copy](#supported-discs). The latest desktop archives include all three patches. For the recompiled game on desktop or Android, install [Russian-3.0.zip](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) directly in **Mods**.
+**Windows, macOS and Linux** can export a Russian 1.0 disc from any [supported USA, European or Japanese copy](#supported-discs). The latest desktop archives include all three patches. For the recompiled game on desktop or Android, install [Russian-3.0.zip](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) directly in **Mods**.
 
-1. Open **Extras → Dreamcast → Export Russian CDI · Alpha 4.3.2**.
+1. Open **Extras → Dreamcast → Export Russian CDI · 1.0**.
 2. Select your original CHD, a GDI with its tracks alongside it, or the raw third track (`track03.bin`, 2,352 bytes per sector). The launcher checks track 3 and picks the matching patch.
 3. Choose a new `.cdi` filename on a drive with **2 GB free**. Wait for **Russian CDI verified and saved**. The launcher leaves the source intact and refuses to overwrite an existing file.
 
-The CDI keeps the original disc’s boot header and region. All three versions use the US game code and files with Russian text and graphics and the original US voice tracks. We tested all three images in Flycast with a Dreamcast BIOS through the first Russian dialogue in Story Mode. Physical hardware remains untested. CD-R use requires MIL-CD support.
+The CDI keeps the original disc’s boot header and region. All three versions use the US game code and files with Russian text and graphics and the original US voice tracks. We tested all three images in Flycast with a Dreamcast BIOS through the first Russian dialogue in Story Mode. We also checked 338 distinct lines across 17 story episodes in Flycast. Physical hardware remains untested. CD-R use requires MIL-CD support. If a dark stripe appears during the title animation, try **Video → Full Framebuffer Emulation** in Flycast. This limits the internal resolution to 640 × 480.
 
-[All three patches and both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Alpha4.3.2-All-Regions.zip) · [English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) · [Инструкция на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf)
+#### Standalone Dreamcast patcher
+
+[Windows x64](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Patcher-1.0-Windows-x64.exe) · [macOS arm64](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Patcher-1.0-macOS-arm64.zip) · [Linux x64](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Patcher-1.0-Linux-x64.tar.gz)
+
+Open your disc image and choose a new CDI filename. The patcher detects the region, downloads the matching delta and verifies the result. It leaves the original disc intact and works without the recompilation. If you already have the matching `.xdelta` from GitHub or the author's repository, keep its original filename and put it next to your disc image. The patcher checks the file and works offline.
+
+[Patcher source and build instructions](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-Patcher-1.0-source.zip)
+
+[All three patches and both PDF guides](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-1.0-All-Regions.zip) · [English guide](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-EN.pdf) · [Инструкция на русском](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-3.0-Guide-RU.pdf)
 
 For manual installation, use the patch for your disc with xdelta3. Page 3 of either guide has the commands. Page 4 lists the file sizes and SHA-256 checksums.
 
-[USA .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) · [Europe .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) · [Japan .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) · [Build requirements](docs/BUILD.md#dreamcast-translation)
+[USA .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-1.0-track3.xdelta) · [Europe .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-1.0-track3.xdelta) · [Japan .xdelta](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-1.0-track3.xdelta) · [Build requirements](docs/BUILD.md#dreamcast-translation)
 
 ### RecompLauncher
 

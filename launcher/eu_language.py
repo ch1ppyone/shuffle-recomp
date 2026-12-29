@@ -85,7 +85,7 @@ def prepare_language(image, tools, resources, russian, dest):
     if sha256(bitmap).hexdigest() != 'ee11fe5bab5e21a77059cb663894bf6c6ff0220365b43182143a9d764a1b43a2':
         raise ValueError('The Russian font or the European disc has an unsupported revision.')
     messages = resources / 'MESRUS.BIN'
-    if sha256(messages.read_bytes()).hexdigest() != '3c98ef7596ccab0fa57f097a5ece4152b43a4c20ceffaf2390c96175934790d2':
+    if sha256(messages.read_bytes()).hexdigest() != '64511413cbf5727460f905ff19e578c4e34fc4ab1eb3aa62995e5db85900320c':
         raise ValueError('The European Russian message table is incomplete.')
     misc = dest / 'MISCDATA'
     misc.mkdir(parents=True)

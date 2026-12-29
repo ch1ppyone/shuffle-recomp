@@ -127,6 +127,20 @@ final class Mods {
             String layer=hd?"Textures-HD":"Textures";
             File textures=new File(root,"textures");
             ModFiles.copyTree(new File(translation,layer),textures);
+            File roles=new File(translation,"Credits/"+region+".ru");
+            boolean supported=false;
+            if (roles.isFile() && roles.length()>60 && roles.length()<=8192) {
+                try (DataInputStream table=new DataInputStream(new FileInputStream(roles))) {
+                    byte[] header=("SSCR1 "+region+"\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                    byte[] actual=new byte[header.length];
+                    table.readFully(actual);
+                    supported=java.util.Arrays.equals(header,actual);
+                }
+            }
+            if (supported)
+                java.nio.file.Files.copy(roles.toPath(),new File(root,"Staff.ru").toPath());
+            else
+                java.nio.file.Files.deleteIfExists(new File(textures,"256x256_vq1555mm_73fe43cb5f8c8fe8.png").toPath());
             if (europe) host.copyAssetFile("Europe/Language/MESRUS.BIN",new File(root,"MESRUS.BIN"));
             if (europe || hd) menuTextures((europe?"Europe/":"")+"Language/"+layer,textures);
         }

@@ -288,8 +288,22 @@ class ChdImage(DiscImage):
         if self._lib is None:
             raise ChdError("libchdr not found")
         self._chd = ctypes.c_void_p()
-        err = self._lib.chd_open(path.encode(), CHD_OPEN_READ, None, ctypes.byref(self._chd))
+        if os.name == "nt" and not path.isascii():
+            # The bundled libchdr uses UCRT fopen, which cannot consume a UTF-8 path.
+            # chd_open_file borrows the stream, so close it after the CHD handle.
+            self._crt = ctypes.CDLL("ucrtbase.dll")
+            self._crt._wfopen.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+            self._crt._wfopen.restype = ctypes.c_void_p
+            self._crt.fclose.argtypes = [ctypes.c_void_p]
+            self._lib.chd_open_file.argtypes = [ctypes.c_void_p, *self._lib.chd_open.argtypes[1:]]
+            self._stream = self._crt._wfopen(path, "rb")
+            if not self._stream:
+                raise OSError("Не удалось открыть CHD для чтения")
+            err = self._lib.chd_open_file(self._stream, CHD_OPEN_READ, None, ctypes.byref(self._chd))
+        else:
+            err = self._lib.chd_open(path.encode(), CHD_OPEN_READ, None, ctypes.byref(self._chd))
         if err:
+            self.close()
             raise ChdError(f"chd_open failed: {self._lib.chd_error_string(err).decode()}")
         self._hunk_buf = ctypes.create_string_buffer(self.header.hunk_bytes)
         self._hunk_cache: dict[int, bytes] = {}
@@ -326,6 +340,9 @@ class ChdImage(DiscImage):
         if getattr(self, "_chd", None):
             self._lib.chd_close(self._chd)
             self._chd = None
+        if getattr(self, "_stream", None):
+            self._crt.fclose(self._stream)
+            self._stream = None
 
 
 def _byteswap16(b: bytes) -> bytes:

@@ -2,7 +2,7 @@
 from hashlib import sha256
 import json
 
-MESSAGES_SHA256 = 'c67c915bc21d058b797e266a93a431010103cbf9191f49910e46f4401ef60bb2'
+MESSAGES_SHA256 = '90b5607dd0795893cbaa4a9bdebddae980caa2129b59b8272f45077c1a226ab4'
 
 
 def _loading_art(fs, source, target):

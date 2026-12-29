@@ -54,7 +54,10 @@ public final class ModActivity extends GameActivity {
             Os.setenv("SS_ORIGINAL","1",true);
             Os.setenv("SS_LAUNCHER","1",true);
             Os.setenv("DREAMCOMP_SETTINGS",profile+"/Settings.ini",true);
+            Os.unsetenv("SS_RU_CREDITS");
             if (language!=null) {
+                File roles=new File(language,"Staff.ru");
+                if (roles.isFile()) Os.setenv("SS_RU_CREDITS",roles.getAbsolutePath(),true);
                 if ("Europe".equals(region)) {
                     Os.setenv("SS_EU_MESSAGES",language+"/MESRUS.BIN",true);
                     Os.setenv("SS_EU_LANGUAGE",SaveSlots.preference(MainActivity.sSave).getAbsolutePath(),true);

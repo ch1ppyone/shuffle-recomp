@@ -154,11 +154,17 @@ class StationTest(unittest.TestCase):
             marker = self.window.model.language_slot
             self.assertEqual(marker, launcher.slots(region='Japan').file(1).with_suffix('.language'))
             marker.write_bytes(b'1\n')
+            (russian / 'Credits').mkdir()
+            credits = russian / 'Credits/Japan.ru'
+            credits.write_bytes(b'SSCR1 Japan\n' + b'x' * 64)
             cmd, env, _ = self.launch(russian_enabled=True, hd=False)
+            self.assertEqual(env['SS_RU_CREDITS'], str(credits))
             self.assertEqual(env['SS_JP_RU'], str(language / 'Japan'))
             self.assertIn('--texture-pack', cmd)
             self.assertNotIn('SS_RU_DATA', env)
-            cmd, env, _ = self.launch(russian_enabled=False, hd=False)
+            with patch.dict(os.environ, SS_RU_CREDITS='stale'):
+                cmd, env, _ = self.launch(russian_enabled=False, hd=False)
+            self.assertNotIn('SS_RU_CREDITS', env)
             self.assertNotIn('--mod', cmd)
             self.assertNotIn('SS_NTSC_MENU', env)
         manifest['region'] = 'USA'
@@ -167,6 +173,23 @@ class StationTest(unittest.TestCase):
         self.assertTrue(self.window.station.isEnabled())
         self.window.station.setChecked(True)
         self.assertEqual(self.launch()[0][0], str(self.station.binary))
+
+    def test_regional_staff_texture_requires_matching_credits(self):
+        ru = self.root / 'Russian'
+        art = ru / 'Textures'
+        art.mkdir(parents=True)
+        name = 'staff_73fe43cb5f8c8fe8.png'
+        (art / name).touch()
+        (art / 'label_000000000000000a.png').touch()
+        (ru / 'Credits').mkdir()
+        table = ru / 'Credits/Japan.ru'
+        for header in ('Europe', 'Japan'):
+            with self.subTest(header=header):
+                table.write_bytes(f'SSCR1 {header}\n'.encode() + b'x' * 64)
+                folder, _ = station.compose_textures(None, ru, temporary=self.root / header, region='Japan')
+                self.assertEqual((folder / name).is_file(), header == 'Japan')
+                self.assertTrue((folder / 'label_000000000000000a.png').is_file())
+        self.assertEqual(station.compose_textures(None, ru, region='USA'), (art, None))
 
     def test_shared_runtime_keeps_separate_profiles(self):
         manifest = {'prepared_path':str(self.image), 'region':'Europe', 'compatibility':'checked'}

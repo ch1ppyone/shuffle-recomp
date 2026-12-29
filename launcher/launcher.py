@@ -33,7 +33,7 @@ if __package__:
     from .online import Online
     from .hand import ATLAS
     from .profiles import Slots, publish
-    from .station import Station, StationSlots, compose_textures, GAME_PACKS, selection, translation
+    from .station import Station, StationSlots, compose_textures, regional_credits, GAME_PACKS, selection, translation
     from .packs import controls as install_controls, upscale_folder, run_progress
     from .dreamcast import PATCHES, export_cdi
 else:
@@ -44,7 +44,7 @@ else:
     from online import Online
     from hand import ATLAS
     from profiles import Slots, publish
-    from station import Station, StationSlots, compose_textures, GAME_PACKS, selection, translation
+    from station import Station, StationSlots, compose_textures, regional_credits, GAME_PACKS, selection, translation
     from packs import controls as install_controls, upscale_folder, run_progress
     from dreamcast import PATCHES, export_cdi
 
@@ -195,6 +195,9 @@ def configure_game(settings, command, env, station=None, resume=False, russian=N
     for key in ('SS_SKIP_BOOT', 'SS_MOVIE_HD', 'SS_QUICK_FRAMES', 'SS_ORIGINAL_SHADOWS', 'SS_EN_FONT', 'SS_DEBUG_MENU',
                 'SS_MG_GENERAL', 'SS_MG_CLEAR', 'SS_MG_SPECIAL', 'SS_EVENT_INDEX'):
         env.pop(key, None)
+    env.pop('SS_RU_CREDITS', None)
+    if staff := regional_credits(russian, region):
+        env['SS_RU_CREDITS'] = str(staff)
     if region != 'USA':
         # Quick routes and the replacement VMU dialog use USA memory addresses.
         route = 'play'
@@ -271,7 +274,7 @@ def configure_game(settings, command, env, station=None, resume=False, russian=N
             mount = temporary / 'disc'
             messages = prepare_language(Path(command[command.index('--disc') + 1]), app_dir() / 'tools',
                                         resources, russian, mount)
-            pack, _ = compose_textures(folder, russian, extras, temporary=temporary / 'localized')
+            pack, _ = compose_textures(folder, russian, extras, temporary=temporary / 'localized', region=region)
             env.update(SS_EU_MESSAGES=str(messages), SS_EU_LANGUAGE=str(save.with_suffix('.language')),
                        SS_EU_TEXTURES=str(pack))
             command.extend(['--mod', str(mount)])
@@ -279,7 +282,7 @@ def configure_game(settings, command, env, station=None, resume=False, russian=N
             shutil.rmtree(temporary, ignore_errors=True)
             raise
     elif russian:
-        pack, temporary = compose_textures(folder, russian, temporary=temporary)
+        pack, temporary = compose_textures(folder, russian, temporary=temporary, region=region)
         command.extend(['--texture-pack', str(pack)])
     if menu and route == 'play':
         temporary = temporary or Path(tempfile.mkdtemp(prefix='shuffle-language-'))
@@ -1597,7 +1600,7 @@ class LauncherWindow(QMainWindow):
         return slider
 
     def _export_dreamcast(self):
-        title = 'Dreamcast · Russian Alpha 4.3.2'
+        title = 'Dreamcast · Russian 1.0'
         source, _ = QFileDialog.getOpenFileName(
             self, 'Select Sonic Shuffle · USA, Europe or Japan', self.disc_edit.text(),
             'Original Dreamcast disc (*.chd *.gdi *.bin)')
@@ -1611,7 +1614,7 @@ class LauncherWindow(QMainWindow):
                 return
             patch = Path(selected)
         name, _ = QFileDialog.getSaveFileName(
-            self, 'Save a new Russian CDI', str(Path(source).with_name('Sonic-Shuffle-RU-alpha4.3.2.cdi')),
+            self, 'Save a new Russian CDI', str(Path(source).with_name('Sonic-Shuffle-RU-1.0.cdi')),
             'DiscJuggler (*.cdi)', options=QFileDialog.Option.DontConfirmOverwrite)
         if not name:
             return
@@ -1653,7 +1656,7 @@ class LauncherWindow(QMainWindow):
         hint = QLabel('USA, Europe or Japan · Select an original CHD, GDI or track 3 BIN. The patch is selected automatically. The CDI keeps the disc region and uses the translated US game. Allow 2 GB free.')
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        export = QPushButton('Export Russian CDI · Alpha 4.3.2')
+        export = QPushButton('Export Russian CDI · 1.0')
         export.clicked.connect(self._export_dreamcast)
         layout.addWidget(export)
         body.addWidget(card)
