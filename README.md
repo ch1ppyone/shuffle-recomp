@@ -26,6 +26,8 @@
 
 **New in 3.0** · Play with up to 27 characters, watch Station Square flood over seven stages, or race downhill in City Escape. Each addition is optional. For a first game, download just the application for your device and select your own disc.
 
+**Updating an existing 3.0 installation?** Finish your match and back up your saves. Install the latest client, then download **Russian text and textures** again in **Mods** if you use it. The updated [Russian ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) fixes a loading screen error that could stop City Escape with Characters enabled. Other packs can stay installed. For Dreamcast, export a fresh CDI from your original disc to get the same fix.
+
 **Upgrading from 0.2.0?** Finish any ongoing match in the old build, back up your saves and extract 3.0 into a fresh folder. Keep the previous installation until you have checked your slots. Update everyone in an online group together. On Android, read [which APK to install](#android-saves) before changing anything.
 
 | Platform | Download 3.0 | Start here |
@@ -130,6 +132,8 @@ Steer with the stick or D-pad, press **A** to ram and **B** to jump. Jump throug
 ### Movies, textures and title screen
 
 On desktop, uncheck **Game → Skip intro** to see the opening. The six original 320 × 240 movies play in a centred 640 × 480 area. **AI Upscale** plays them at 1440 × 1080 in 4:3 with the original game audio. Windows uses Media Foundation for playback.
+
+You can enable **AI Upscale** on its own. If you updated over an older installation, check that **Mods → AI Upscale** points to the folder containing `MV000.mp4` through `MV005.mp4`. Start **Launch Game** with **Skip intro** off. The game log records the selected folder and whether the intro was skipped. A message such as `Movie MV000: using the original video.` means the game fell back to the original movie.
 
 Under **Extras → Title screen logo**, choose **Original · Dreamcast** or **New · Recompiled**. For the HD assets bundled with Station Square and City Escape, enable **HD texture pack** and leave the folder empty. The [two-part HD download](#hd-textures) covers the original game.
 

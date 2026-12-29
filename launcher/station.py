@@ -111,12 +111,13 @@ class Station:
     def locate(cls, app, workspace):
         # Only trust the bundled module or the developer workspace. Never take
         # an executable or a config path from the player's preferences.
-        bundled = app / 'game' / 'Station-Square'
-        if bundled.is_dir():
-            return cls(bundled)
+        # An in-place update can leave the old combined pack beside NativeVS.
         runtime = cls(app / 'game' / 'NativeVS')
         if runtime.binary.is_file() and runtime.config.is_file():
             return runtime
+        bundled = app / 'game' / 'Station-Square'
+        if bundled.is_dir():
+            return cls(bundled)
         if workspace is not None:
             remix = workspace / 'mods' / 'Board-Remix'
             source = remix / 'Station-Square'
@@ -388,6 +389,10 @@ class Station:
         return signature
 
 
+# The first 3.0 Russian loading screens can overrun the game's decompression buffer.
+BROKEN_BMTEX_SHA256 = '7b78f476a1a0f12eff2335789709031581e950b78602340944c4679765319369'
+
+
 def translation(folder):
     if not folder:
         raise ValueError('Choose the Russian translation folder in Mods.')
@@ -397,6 +402,11 @@ def translation(folder):
         path = root / name
         if not path.is_file() or path.stat().st_size != size or path.resolve() != path:
             raise ValueError(f'Russian translation is incomplete. Check {path}')
+    loading = root / 'Files/MISCDATA/BMTEX.BIN'
+    if (loading.is_file() and loading.stat().st_size == 34149
+            and hashlib.sha256(loading.read_bytes()).hexdigest() == BROKEN_BMTEX_SHA256):
+        raise ValueError('This Russian pack can crash City Escape. In Mods, select Russian text and textures '
+                         'and choose Download from GitHub or import the updated Russian-3.0.zip.')
     for name in ('Textures', 'Textures-HD'):
         if not texture_index(root / name):
             raise ValueError(f'Russian textures are missing from {root / name}')

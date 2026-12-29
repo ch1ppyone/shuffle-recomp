@@ -24,19 +24,19 @@ class Translation(NamedTuple):
 
 PATCHES = {
     'USA': Translation(
-        'Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta', 23_762_024,
-        'e681ac20ea421863bf9722247dc5a40f48cb00d4effb979c1c21bd06027603a9',
-        'ab0028c1379ad6cf6bd06bad58473cda204d466d3952dc37f065e926f353af33',
+        'Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta', 24_741_176,
+        'f49992bdf62e59f8842d1372123ab32dde697aa6b90f695a418cc91100fdcff6',
+        '8f7ec9710f028d71c1d40fe970166ed2acea0bdf4406b6a7b13e89a3509650b5',
     ),
     'Europe': Translation(
-        'Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta', 23_878_712,
-        '9b930a4161987031c357697f0f8dabf845ffea05f283efdef78883062e8a20b0',
-        '2a1ad9f2f167cd4f8fbb41c9d0e8a16483481975d650c6e01b703bf0c97107ba',
+        'Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta', 24_944_559,
+        'f69b4f297f3e06769aa2be6c2576773948dd18723e22700362e9818d4ec25fb6',
+        'fe05fd6ae48bfa770a837158dbc398231a3375bd6aa4d11361aeed6873178168',
     ),
     'Japan': Translation(
-        'Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta', 39_407_869,
-        '25af8e6064e74dc100dac4e03963c78cc3eceefd3ce5613ce92f1c174cb5baea',
-        'b5b5d200482a427bb2874bed602691a20af4eb9c1ec40d25d8d74a264a1a33a5',
+        'Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta', 41_659_438,
+        '6a45b1f9bc520e1fee2ff3f54e0a1efd80f5171f914913f8bf3d6ddadb8a8df2',
+        'fe95c2509027b7d26912c3bfa32c1da6f41564c9bf581a6704c666e3a9868ae7',
     ),
 }
 CDI_BYTES = 409_440_951

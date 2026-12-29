@@ -123,6 +123,13 @@ def station_install():
     return Station.locate(app_dir(), workspace())
 
 
+def require_runtime():
+    runtime = station_install()
+    if not runtime or not runtime.binary.is_file() or not runtime.config.is_file():
+        raise FileNotFoundError('Install a compatible Mod Loader 3.0 runtime first.')
+    return runtime
+
+
 def slots(station=False, content='', *, region='USA', shared=False):
     if station:
         root = data_dir() / 'StationSquare'
@@ -198,7 +205,7 @@ def configure_game(settings, command, env, station=None, resume=False, russian=N
         env['SS_MOVIE_HD'] = str(upscale_folder(settings.get('upscale_folder')))
     env['SS_TITLE_LOGO'] = str(app_dir() / 'docs/images/logo.png') if settings.get('recompiled_logo', True) else ''
     if region == 'USA':
-        if (russian or menu) and not station:
+        if not station and 'SS_ONLINE_PLAYERS' not in env and (russian or menu or 'SS_MOVIE_HD' in env):
             env['SS_GAMEPLAY'] = '1'
         if russian:
             env['SS_RU_DATA'] = str(russian)
@@ -983,8 +990,9 @@ class LauncherModel:
             except (OSError, ValueError) as exc:
                 problems.append(str(exc))
         try:
-            executable, config = cls.game_files(region, station)
-        except ValueError as exc:
+            runtime = require_runtime() if upscale and not station and not runtime_only else station
+            executable, config = cls.game_files(region, runtime)
+        except (OSError, ValueError) as exc:
             return [str(exc)]
         if executable is None:
             problems.append("Game executable is missing: game/sonic-shuffle-recomp")
@@ -1034,7 +1042,8 @@ class LauncherModel:
             raise RuntimeError("Prepare the disc image before launching the game.")
         source_region = region = manifest.get('region', 'USA')
         runtime_image = Path(manifest["prepared_path"])
-        if region != 'USA' and (players or selection(settings) or settings.get('upscale_enabled') is True):
+        upscale = settings.get('upscale_enabled') is True
+        if region != 'USA' and (players or selection(settings) or upscale):
             runtime_image = disc_compat.runtime_image(self.image_cache(), manifest)
             # Only the common client understands the VS hooks, movie renderer
             # and network protocol. Keep the original region for save isolation.
@@ -1048,10 +1057,10 @@ class LauncherModel:
         elif players and lan_key:
             station = self.checked_station_client(lan_key)
         runtime = station
-        if region == 'USA' and not players and (selection(settings) or settings.get('russian_enabled') is True):
-            runtime = station_install()
-            if not runtime or not runtime.binary.is_file() or not runtime.config.is_file():
-                raise FileNotFoundError('Install a compatible Mod Loader 3.0 runtime first.')
+        if region == 'USA' and not players and (selection(settings) or settings.get('russian_enabled') is True or upscale):
+            # Only NativeVS decodes replacement movies. Keep vanilla saves and
+            # rules when it is running without a gameplay pack.
+            runtime = require_runtime()
             if selection(settings):
                 station = runtime.selected(settings)
                 station.validate()
@@ -1145,6 +1154,9 @@ class LauncherModel:
             log.write(f"disc image: {image} ({_size_text(image.stat().st_size)})")
             log.write(f"bindings: {bindings}")
             log.write(f"interpolation: {interpolation}")
+            if 'SS_MOVIE_HD' in env:
+                intro = 'skipped' if 'SS_SKIP_BOOT' in env else 'enabled'
+                log.write(f"AI Upscale: {env['SS_MOVIE_HD']} (intro {intro})")
             log.write("--- game output ---")
             with log.path.open("ab", buffering=0) as stream:
                 process = subprocess.Popen(

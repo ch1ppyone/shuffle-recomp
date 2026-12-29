@@ -86,14 +86,14 @@ The launcher identifies the source by the size and SHA-256 of raw track 3 (1,185
 | Region | Alpha 4.3.2 file | SHA-256 |
 | --- | --- | --- |
 | USA | Raw track 3 | `4f1f29cd8a3a1de848ae2beb87a1083e7cdb689dfd6ce962b45790c5895bde45` |
-| USA | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) | `e681ac20ea421863bf9722247dc5a40f48cb00d4effb979c1c21bd06027603a9` |
-| USA | Exported CDI | `ab0028c1379ad6cf6bd06bad58473cda204d466d3952dc37f065e926f353af33` |
+| USA | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-USA-RU-alpha4.3.2-track3.xdelta) | `f49992bdf62e59f8842d1372123ab32dde697aa6b90f695a418cc91100fdcff6` |
+| USA | Exported CDI | `8f7ec9710f028d71c1d40fe970166ed2acea0bdf4406b6a7b13e89a3509650b5` |
 | Europe | Raw track 3 | `2b46fdf41e607fcc9c9ecdf1265796a10f5038066dcb37dee95bb14661543b6e` |
-| Europe | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) | `9b930a4161987031c357697f0f8dabf845ffea05f283efdef78883062e8a20b0` |
-| Europe | Exported CDI | `2a1ad9f2f167cd4f8fbb41c9d0e8a16483481975d650c6e01b703bf0c97107ba` |
+| Europe | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Europe-RU-alpha4.3.2-track3.xdelta) | `f69b4f297f3e06769aa2be6c2576773948dd18723e22700362e9818d4ec25fb6` |
+| Europe | Exported CDI | `fe05fd6ae48bfa770a837158dbc398231a3375bd6aa4d11361aeed6873178168` |
 | Japan | Raw track 3 | `51b3f697982aa1003c5e352de10f77b6af79113b6c7889d85d0caeee08da80cf` |
-| Japan | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) | `25af8e6064e74dc100dac4e03963c78cc3eceefd3ce5613ce92f1c174cb5baea` |
-| Japan | Exported CDI | `b5b5d200482a427bb2874bed602691a20af4eb9c1ec40d25d8d74a264a1a33a5` |
+| Japan | [Translation patch](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-Japan-RU-alpha4.3.2-track3.xdelta) | `6a45b1f9bc520e1fee2ff3f54e0a1efd80f5171f914913f8bf3d6ddadb8a8df2` |
+| Japan | Exported CDI | `fe95c2509027b7d26912c3bfa32c1da6f41564c9bf581a6704c666e3a9868ae7` |
 
 ## Android arm64
 

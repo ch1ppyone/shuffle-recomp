@@ -1,4 +1,5 @@
 """Offscreen launcher checks with a disposable module, disc and profiles."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -8,7 +9,7 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt6.QtWidgets import QApplication
-from . import launcher
+from . import launcher, station
 from .station import Station, REQUIRED, CITY_RACE, SPACE_ART, import_rules
 
 
@@ -185,6 +186,13 @@ class StationTest(unittest.TestCase):
             profile = self.window._slot_store().file(1)
             self.assertIn(str(profile), command)
             paths.add(profile)
+            with patch.object(launcher, 'upscale_folder', return_value=self.root / 'movies'):
+                command, env, _ = self.launch(station_enabled=False, upscale_enabled=True)
+            self.assertEqual(command[0], str(self.station.binary))
+            self.assertEqual(command[command.index('--disc')+1], str(runtime))
+            self.assertIn(str(launcher.slots(region=region, shared=True).file(1)), command)
+            self.assertEqual(env['SS_GAMEPLAY'], '1')
+            self.assertNotIn('SS_NATIVE_DATA', env)
             command, env, _ = self.launch(players=2)
             self.assertEqual(command[0], str(self.base))
             self.assertEqual(command[command.index('--disc')+1], str(runtime))
@@ -228,8 +236,13 @@ class StationTest(unittest.TestCase):
         with patch.dict(os.environ, {'SS_MOVIE_HD': 'old', 'SS_SKIP_BOOT': '1'}):
             for enabled in (False, True):
                 settings = dict(station_enabled=enabled, upscale_folder=str(movies))
-                _, original, _ = self.launch(**settings)
-                _, upscaled, _ = self.launch(**settings, upscale_enabled=True)
+                base, original, _ = self.launch(**settings)
+                cmd, upscaled, _ = self.launch(**settings, upscale_enabled=True)
+                self.assertEqual(cmd[0], str(self.station.binary))
+                self.assertEqual(cmd[cmd.index('--config') + 1], str(self.station.config))
+                self.assertEqual(cmd[cmd.index('--save-file') + 1], base[base.index('--save-file') + 1])
+                self.assertEqual('SS_GAMEPLAY' in upscaled, not enabled)
+                self.assertEqual('SS_NATIVE_DATA' in upscaled, enabled)
                 self.assertNotIn('SS_MOVIE_HD', original)
                 self.assertEqual(upscaled['SS_MOVIE_HD'], str(movies.resolve()))
                 self.assertNotIn('SS_SKIP_BOOT', upscaled)
@@ -237,6 +250,19 @@ class StationTest(unittest.TestCase):
                 self.assertEqual(self.launch(**settings, skip=True)[1]['SS_SKIP_BOOT'], '1')
         with self.assertRaisesRegex(ValueError, 'AI-Upscale'):
             self.launch(upscale_enabled=True, upscale_folder='')
+
+    def test_upgrade_prefers_current_runtime_over_legacy_station(self):
+        runtime = Station(self.root / 'game/NativeVS')
+        (runtime.root / 'Core').mkdir(parents=True)
+        for path in (self.station.binary, self.station.config):
+            shutil.copy2(path, runtime.root / path.name)
+        self.assertEqual(launcher.station_install().root, runtime.root)
+        window = launcher.LauncherWindow()
+        self.addCleanup(window.close)
+        self.assertTrue(window.split_content)
+        self.assertTrue(window.upscale.isEnabled())
+        runtime.binary.unlink()
+        self.assertEqual(launcher.station_install().root, self.station.root)
 
     def test_resume_is_explicit_and_slot_specific(self):
         store = launcher.slots(True)
@@ -491,6 +517,13 @@ class StationTest(unittest.TestCase):
         self.window.russian.setChecked(True)
         self.assertEqual(self.window.station_language.currentData(), 'ru')
         self.window.station.setChecked(False)
+        loading = root / 'Files/MISCDATA/BMTEX.BIN'
+        loading.write_bytes(bytes(34149))
+        with patch.object(station, 'BROKEN_BMTEX_SHA256', hashlib.sha256(loading.read_bytes()).hexdigest()):
+            with self.assertRaisesRegex(ValueError, 'updated Russian-3.0.zip'):
+                self.launch(hd=False)
+            loading.write_bytes(b'1' * 34149)
+            self.assertEqual(station.translation(root), root.resolve())
         cmd, env, tmp = self.launch(hd=False)
         self.assertIsNone(tmp)
         self.assertNotIn('SS_NATIVE_DATA', env)
@@ -607,6 +640,7 @@ class StationTest(unittest.TestCase):
             self.assertTrue(launcher.LauncherModel.preflight(self.image))
             self.assertFalse(launcher.LauncherModel.preflight(self.image, self.station))
             (self.station.root / 'Players/SUBPROG/START.BIN').unlink()
+            self.assertFalse(launcher.LauncherModel.preflight(self.image, upscale=True))
             issues = launcher.LauncherModel.preflight(self.image, self.station)
             self.assertIn('START.BIN',issues[0])
 
