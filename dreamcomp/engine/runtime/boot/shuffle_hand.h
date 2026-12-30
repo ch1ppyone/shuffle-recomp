@@ -7,6 +7,21 @@
 
 namespace shuffle_online {
 
+// Only one human may see their VMU hand on a shared display.
+template<class Memory>
+unsigned solo_port(Memory& mem, unsigned base) {
+    unsigned port = 4;
+    for (unsigned i = 0; i < 4; ++i) {
+        const auto player = base + i * 512u;
+        const auto cpu = mem.read8(player+2);
+        if (cpu > 1 || !mem.read8(player+4) || mem.read8(player+4) > 8) return 4;
+        if (cpu) continue;
+        if (port != 4 || mem.read8(player+3) >= 4) return 4;
+        port = mem.read8(player+3);
+    }
+    return port;
+}
+
 // The retail no-VMU fallback exposes the current hand on the TV. Replace
 // only picker sprites, before interpolation. The committed card is enlarged
 // to 38x56 during its flight. The discard pile stays public.

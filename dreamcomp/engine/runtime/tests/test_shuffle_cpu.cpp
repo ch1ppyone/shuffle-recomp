@@ -85,6 +85,28 @@ TEST_CASE("Only the returning port's next board turn gives control back") {
 }
 
 #include "../boot/shuffle_online.h"
+#include "../boot/shuffle_hand.h"
+
+TEST_CASE("Offline cards require exactly one human and three initialized opponents") {
+    dream::BareMemory ram;
+    CHECK(shuffle_online::solo_port(ram,shuffle_online::player_base)==4);
+    for (unsigned i=0;i<4;++i) {
+        auto p=shuffle_online::player_base+i*512;
+        ram.write8(p+2,1);
+        ram.write8(p+3,0);
+        ram.write8(p+4,1);
+    }
+    CHECK(shuffle_online::solo_port(ram,shuffle_online::player_base)==4);
+    const auto p=shuffle_online::player_base+512;
+    ram.write8(p+2,0);
+    ram.write8(p+3,2);
+    CHECK(shuffle_online::solo_port(ram,shuffle_online::player_base)==2);
+    ram.write8(p+2+512,0);
+    CHECK(shuffle_online::solo_port(ram,shuffle_online::player_base)==4);
+    ram.write8(p+2+512,1);
+    ram.write8(p+3,255);
+    CHECK(shuffle_online::solo_port(ram,shuffle_online::player_base)==4);
+}
 
 TEST_CASE("Private hand mirrors the local port and VMU status effects") {
     dream::BareMemory ram;
@@ -124,8 +146,6 @@ TEST_CASE("Snapshot repair preserves changed pages and rejects a bad fingerprint
     CHECK_FALSE(snapshot.restore(mem.ram(),mask,123,777,digest));
     CHECK(mem.ram()[8801]==5);
 }
-
-#include "../boot/shuffle_hand.h"
 
 TEST_CASE("Private fan requires board, local control and a valid hand") {
     shuffle_online::HandHud hud;

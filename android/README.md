@@ -9,6 +9,10 @@ bash android/scripts/build_android.sh release
 
 The first command produces `android/app/build/outputs/apk/debug/app-debug.apk` for local installation. The second produces `android/app/build/outputs/apk/release/app-release-unsigned.apk`. Always sign a release separately. Append Gradle options after the variant, for example `release --offline :app:lintRelease` once dependencies are cached. `JOBS` limits parallel compilation and defaults to three.
 
+## Performance on handhelds
+
+For the lightest offline settings, choose **Render scale 1×**, **Texture filtering 1×** and **MSAA Off**. Turn off **Edge smoothing** and **Smooth 60 FPS**, then launch the game again. This enables Fast mode automatically. The game can reuse an unchanged picture while continuing to poll input. At 1× the Android surface now uses up to 480 lines on physical devices. Touch buttons and the visible play area keep their size.
+
 ## Add European and Japanese clients
 
 Use two more fresh copies of the same source revision. In the first copy run `python3 scripts/prepare-region.py Europe` before `dc.py setup` with Europe V1.000. Repeat with `Japan` and Japan V1.001 in the other copy. Keep the original USA checkout on USA V1.000. From that checkout run

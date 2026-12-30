@@ -9,17 +9,26 @@
 
 namespace shuffle_online {
 
+// Regional versions move the table but keep the player and VMU layouts.
+#if defined(SS_EU_LANGUAGE)
+inline constexpr unsigned player_base = 0x8c23cf00u;
+#elif defined(SS_NTSC_LANGUAGE)
+inline constexpr unsigned player_base = 0x8c21ef40u;
+#else
+inline constexpr unsigned player_base = 0x8c21d940u;
+#endif
+
 // Mirror the retail VMU's seven slots (0x8c0a4264) and status modifiers
 // (0x8c0a3fe8). Never expose a different controller's cards to the UI.
 template<class Memory>
 std::string hand(Memory& mem, unsigned port) {
     if (port >= 4) return {};
     for (unsigned i = 0; i < 4; ++i) {
-        const auto base = 0x8c21d940u + i * 512u;
+        const auto base = player_base + i * 512u;
         if (mem.read8(base+3) != port || mem.read8(base+2) != 0 ||
             !mem.read8(base+4) || mem.read8(base+4)>8) continue;
         const auto flags = mem.read32(base+64);
-        const auto global = mem.read32(0x8c21d828u);
+        const auto global = mem.read32(player_base-0x118u);
         std::string result;
         for (unsigned j = 0; j < 7; ++j) {
             unsigned card = mem.read8(base+28+j);

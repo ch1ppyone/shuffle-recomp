@@ -13,13 +13,14 @@ import java.util.List;
 /** The SDL host for the game. MainActivity has already prepared the data and chosen a disc. */
 public class GameActivity extends SDLActivity {
     private android.content.SharedPreferences prefs;
-    private int aspect;
+    private int aspect, scale;
     private TouchOverlay overlay;
     private boolean hasGamepad;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         prefs=getSharedPreferences(MainActivity.PREFS,MODE_PRIVATE);
         aspect=prefs.getInt("aspect",0);
+        scale=1+prefs.getInt("scale",0);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setSystemBars(true);
@@ -72,7 +73,8 @@ public class GameActivity extends SDLActivity {
                 || Build.MODEL.contains("sdk_gphone")
                 || Build.MODEL.contains("Emulator")
                 || Build.HARDWARE.contains("ranchu");
-        int height=emulator ? 477 : Math.min(screenH,Math.max(720,480*(1+prefs.getInt("scale",0))));
+        // Let the Android compositor scale the 1× picture directly to the display.
+        int height=emulator ? 477 : Math.min(screenH,480*scale);
         mSurface.getHolder().setFixedSize(height*units/9,height);
         // The opaque window behind the surface is what shows in the pillarboxes.
         getWindow().getDecorView().setBackgroundColor(android.graphics.Color.BLACK);
@@ -147,18 +149,25 @@ public class GameActivity extends SDLActivity {
             args.add(MainActivity.sSave.getAbsolutePath());
         }
         Crossplay match = RoomActivity.session;
-        nativeSetenv("SS_AF",Integer.toString(1<<prefs.getInt("af",4)));
-        nativeSetenv("SS_EDGE_AA",prefs.getBoolean("edges",false)?"1":"0");
+        int af=1<<prefs.getInt("af",4), msaa=1<<prefs.getInt("msaa",0);
+        boolean edges=prefs.getBoolean("edges",false);
+        boolean smooth=match==null && prefs.getBoolean("smooth",false);
+        boolean fast=match==null && scale==1 && af==1 && msaa==1 && !edges && !smooth;
+        nativeSetenv("SS_LOW_POWER",fast?"1":"0");
+        nativeSetenv("SS_AF",Integer.toString(af));
+        nativeSetenv("SS_EDGE_AA",edges?"1":"0");
         option("SS_ORIGINAL_SHADOWS",!prefs.getBoolean("shadows",true),"1");
         option("SS_SKIP_BOOT",usa && (match!=null || prefs.getBoolean("skip",false)),"1");
         for(String channel:new String[]{"music","effects","voices"})
             nativeSetenv("SS_"+channel.toUpperCase(java.util.Locale.ROOT),Integer.toString(prefs.getInt(channel,100)));
-        java.util.Collections.addAll(args,"--window","--scale",Integer.toString(1+prefs.getInt("scale",0)),
-                "--msaa",Integer.toString(1<<prefs.getInt("msaa",0)),
+        java.util.Collections.addAll(args,"--window","--scale",Integer.toString(scale),
+                "--msaa",Integer.toString(msaa),
                 "--volume",Integer.toString(prefs.getInt("master",100)),
                 "--rumble",Integer.toString(prefs.getInt("rumble",100)));
         if(aspect!=0) args.add(aspect==1?"--wide-view":"--ultrawide");
-        if(match==null && prefs.getBoolean("smooth",false)) args.add("--smooth60");
+        // Auto interpolation on displays above 60 Hz would prevent frame reuse.
+        if(fast) java.util.Collections.addAll(args,"--set","fps=60");
+        if(smooth) args.add("--smooth60");
         if (match!=null) {
             nativeSetenv("SS_LAUNCHER","1");
             nativeSetenv("SS_ONLINE_PLAYERS",Integer.toString(match.players));

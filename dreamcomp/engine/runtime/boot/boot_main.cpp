@@ -857,15 +857,21 @@ struct Live {
         const ShuffleLayout layout(frame);
         const bool board = (layout.portraits & (layout.portraits-1)) && !layout.leftPane && !layout.rightPane;
         if (hand) hand->board = board;
-        if (online_port < 4) {
+        unsigned port = online_port;
+        if (hand && online_port == 4) {
+            port = board ? shuffle_online::solo_port(memory_,shuffle_online::player_base) : 4;
+            hand->cards = shuffle_online::hand(memory_,port);
+        }
+        picking_cards = false;
+        if (port < 4) {
             unsigned character = 0;
-            const auto* ram = memory_.ram();
             for (unsigned i=0;i<4;++i) {
-                const auto* player = ram + 0x21d940 + 512*i;
-                if (!player[2] && player[3]==online_port) character = player[4];
+                const auto player = shuffle_online::player_base + 512*i;
+                if (!memory_.read8(player+2) && memory_.read8(player+3)==port)
+                    character = memory_.read8(player+4);
             }
             picking_cards = shuffle_online::private_picker(decoder.frame(),character,
-                shuffle_online::hand(memory_,online_port));
+                online_port == 4 ? hand->cards : shuffle_online::hand(memory_,port));
         }
         status_hud.portraits = board ? layout.portraits : 0;
         if (wide_view) {
@@ -1123,11 +1129,12 @@ struct Live {
         // Fast mode: keep polling at every vblank, but don't queue the same GPU image
         // twice. Refresh at least every other tick even on a static screen.
         const bool repeatable = low_power && from_renderer && !await_render && !interpolate &&
-            !offscreen.readback && !overlay_up && !menu.is_open() && !show_hand &&
+            !offscreen.readback && !overlay_up && !menu.is_open() &&
             screenshot_at.empty() && !capture_at && !window.pressed(dream::render::vk::Control::ToggleFps) &&
             !window.pressed(dream::render::vk::Control::Screenshot) &&
             !window.pressed(dream::render::vk::Control::Capture);
-        const bool repeat = repeatable && rendered && rendered == repeatable_render;
+        const bool repeat = repeatable && rendered && rendered == repeatable_render &&
+            show_hand == presented_hand && (!show_hand || !hand->dirty());
         repeatable_render = 0;
         if (repeat)
             return true;
@@ -1284,8 +1291,10 @@ struct Live {
         vkCmdEndRenderPass(cmd);
         if (!window.end_frame(image))
             window.recreate_swapchain();
-        else if (repeatable)
+        else if (repeatable) {
             repeatable_render = rendered;
+            presented_hand = show_hand;
+        }
         last_present = std::chrono::steady_clock::now();
         ++presented;
         if (window.pressed(dream::render::vk::Control::ToggleFps)) {
@@ -1716,6 +1725,7 @@ struct Live {
         return value && *value == '1';
     }();
     std::uint64_t repeatable_render = 0;
+    bool presented_hand = false;
     bool show_fps = false;
     bool input_polled = false, window_open = true;  // poll_input() (dreamcomp)
     DisplaySync sync;                                // --sync-display (dreamcomp)
@@ -3000,20 +3010,22 @@ int main(int argc, char** argv) {
         if (const char* seat = std::getenv("SS_LOCAL_PORT")) {
             if (seat[0] < '0' || seat[0] >= '0'+static_cast<int>(online_players) || seat[1]) return 2;
             local_port = static_cast<unsigned>(seat[0]-'0');
-            bool hd = false;
+        }
+    }
+    if (local_port < online_players || (!online_players && window_mode)) {
+        bool hd = false;
 #ifdef DREAM_WITH_RENDERER
-            if (const char* path = std::getenv("SS_HAND_ATLAS"); path && !separate_hand) {
-                dream::render::png::Image image;
-                hd = dream::render::png::read_file(std::filesystem::path(path),image) &&
-                     card_hud.atlas(image.pixels,image.width);
-            }
+        if (const char* path = std::getenv("SS_HAND_ATLAS"); path && !separate_hand) {
+            dream::render::png::Image image;
+            hd = dream::render::png::read_file(std::filesystem::path(path),image) &&
+                 card_hud.atlas(image.pixels,image.width);
+        }
 #endif
-            std::vector<std::uint8_t> pvm;
-            if (!hd && disc && dream::gdrom::read_root_file(*disc,"MISCDATA/PUBSPR.PVM",pvm)) {
-                auto faces = shuffle_online::faces(pvm);
-                if (!separate_hand) card_hud.disc(faces);
-                else if (!faces.empty()) std::fprintf(stderr,"SSFACES %s\n",faces.c_str());
-            }
+        std::vector<std::uint8_t> pvm;
+        if (!hd && disc && dream::gdrom::read_root_file(*disc,"MISCDATA/PUBSPR.PVM",pvm)) {
+            auto faces = shuffle_online::faces(pvm);
+            if (!separate_hand) card_hud.disc(faces);
+            else if (!faces.empty()) std::fprintf(stderr,"SSFACES %s\n",faces.c_str());
         }
     }
     dream::maple::ControllerState local_pad{};
@@ -3169,7 +3181,7 @@ int main(int argc, char** argv) {
     if (window_mode) {
         live = std::make_unique<Live>(sys.memory, pvr);
         if (online_players) live->online_port = local_port;
-        if (!separate_hand && local_port < online_players) live->hand = &card_hud;
+        if (!separate_hand && (!online_players || local_port < online_players)) live->hand = &card_hud;
         live->status_hud.configure(std::getenv("SS_ONLINE_HUD"),online_players,ownership);
         live->writeback = writeback;
         live->hold_last_frame = hold_last || std::getenv("DREAM_HOLD_LAST_FRAME") != nullptr;

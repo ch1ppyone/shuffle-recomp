@@ -28,14 +28,16 @@
 
 **Русская локализация 1.0 для Dreamcast**. [Скачайте патчер для Windows, macOS или Linux](#standalone-dreamcast-patcher) либо [архив с тремя патчами xdelta и инструкциями](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Sonic-Shuffle-RU-1.0-All-Regions.zip). Для установки нужен свой диск США, Европы или Японии. Мы уточнили диалоги по японскому оригиналу, обновили подписи к снимкам в альбоме и перевели финальные титры. [Инструкция на русском](launcher/STATION.md).
 
-**Updating an existing 3.0 installation?** Finish your match and back up your saves. Install the latest client, then download [Russian text and textures](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) again in **Mods** if you use it. Other packs can stay installed. For Dreamcast, create a fresh CDI from your original disc to get the new localization.
+**30 December update** · Story mode now continues after character selection with the gameplay client. The card table shows the extra characters’ portraits. In a solo match against CPUs, you can see your own cards without a VMU. We also fixed running animations in character select, updated Windows video playback and reduced GPU work on Android. See [Windows mods and saves](#windows-mods-and-saves) and [Android performance settings](android/README.md).
+
+**Updating an existing 3.0 installation?** Finish your match and back up your saves. Install the latest client and keep your packs. If you have an older Russian translation, download [Russian 1.0](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Russian-3.0.zip) in **Mods**. To update a translated Dreamcast disc, create a fresh CDI from your original copy.
 
 **Upgrading from 0.2.0?** Finish any ongoing match in the old build, back up your saves and extract 3.0 into a fresh folder. Keep the previous installation until you have checked your slots. Update everyone in an online group together. On Android, read [which APK to install](#android-saves) before changing anything.
 
 | Platform | Download 3.0 | Start here |
 | --- | --- | --- |
 | macOS · Apple silicon | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-macOS-arm64.zip) | Extract and open **Sonic Shuffle Recompiled.app**. The app is ad-hoc signed and has not been notarized. |
-| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. The Windows executables are unsigned. |
+| Windows · x64 | [ZIP](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Windows-x64.zip) | Extract the entire archive and open `SonicShuffleLauncher.exe`. [Install mods and copy saves](#windows-mods-and-saves). The Windows executables are unsigned. |
 | Linux · x86-64 | [tar.gz](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Mod-Loader-3.0-Linux-x86_64.tar.gz) | Extract and run `./SonicShuffleLauncher`. [Dependencies and Steam Deck notes](launcher/LINUX.md). |
 | Android · arm64 | [APK](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-3.0-Android-arm64.apk) | Android 8 or later with Vulkan. The main APK uses the new release certificate. |
 | Online server | [Python and Docker](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Shuffle-Server-3.0.zip) | Extract and follow the [hosting guide](launcher/ONLINE.md#run-a-server). |
@@ -71,6 +73,25 @@ For a build from source, see [regional clients and optional data](docs/BUILD.md#
 2. On desktop open **Game → Browse → Prepare image**. On Android use **Select Disc** and include all tracks when selecting a multi-file dump.
 3. Choose a save slot and press **Launch Game**. Start with the original textures. You can install the optional HD pack later.
 4. For local multiplayer, connect your controllers and assign them under **Controls**. Versus supports up to four local players on desktop.
+
+### Windows mods and saves
+
+`Mod-Loader-3.0-Windows-x64.zip` includes the launcher and the game client. Use **Extract All** to unpack it into a fresh folder. Keep your old installation and saves until you have checked your progress.
+
+1. Open **Sonic Shuffle Recompiled → SonicShuffleLauncher.exe** in the new folder. Under **Game → Browse…**, select your Dreamcast disc image. Wait for **Ready to launch** or click **Prepare image** if needed.
+2. To add [Characters](https://github.com/ch1ppyone/shuffle-recomp/releases/download/v3.0.0/Characters-3.0.zip), leave `Characters-3.0.zip` compressed. In **Mods → Install a Mod**, select **19 extra characters**, click **Import ZIP** and pick that file. Check that **19 extra characters** is ticked under **Active Mods**.
+3. Choose a slot in **Saves**, click **Launch Game** and open **VS Mode** to see the expanded roster. Story keeps its four original heroes. Repeat step 2 with the matching menu entry for each additional [pack](#version-30).
+
+**Bring over a completed base-game save**
+
+Use a 2,080-byte `.sav` slot from Sonic Shuffle Recompiled for the same disc region. A full 128 KiB Dreamcast VMU image needs extraction first. Renaming it to `.sav` will fail validation.
+
+1. Close the game and keep the launcher open. Select the original disc, turn off the four gameplay packs and **AI Upscale**, then choose **Game → Start at → Main Menu** if available. Check **Saves** first. Your progress may already be there.
+2. Choose a slot marked **New game**, for example **Save File 2**, and click **Open folder**. If all slots are occupied, select the one you want to replace and click **Back up now** first.
+3. In the folder that opens, create `Backups\Slot-2` if needed. Copy your old save into it as `Completed.sav`. Keep the original file. For another slot, use its number throughout.
+4. Click **Save File 2** again to refresh the list. Under **Backups**, select **Completed**, click **Restore selected backup** and confirm. The launcher checks the file before writing `Slot-2.sav`. Launch the game and check your progress in slot 2.
+
+**Where did my save go?** Each disc region and gameplay pack combination has its own slots. With a USA disc and only Characters enabled, slot 2 uses `StationSquare\Packs\R\Profile-2\Versus.sav` under `%LOCALAPPDATA%\SonicShuffle`. Turning Characters off returns to `Saves\Slot-2.sav`. Europe and Japan also use separate **Common** slots with AI Upscale alone. Use **Saves → Open folder** after setting your disc and packs to find the active folder, including under [RecompLauncher](#recomplauncher).
 
 ## Version 3.0
 
@@ -122,6 +143,8 @@ Highlight a new character in VS and press **Y** to read their board ability and 
 1. Enable **New VS modes**. Choose **VERSUS → Board Game → Party → House rules**.
 2. Set **Game** to **Card Clash**. Change **Extra duels** from 0% to 25% for occasional duels or 100% to try it on the next eligible space. Set **Stake** and choose **Done → Play**.
 3. Pick a board and land on a regular blue or red ring space. Traps and special events can take priority. Choose a rival, then match the top card by colour or symbol. Empty your hand first to win the stake.
+
+When you play against three CPUs, your cards appear on the board and in the card picker. Press **F6** on desktop to hide or show the fan. With multiple local players, the game keeps the shared display rules.
 
 Classic and Duel VS skip House rules. With **Fair CPU** enabled, the CPU can plan around cards in its own hand. If Amy holds a six, she can choose it. If she takes one of your hidden cards, she has to pick blind.
 
@@ -236,9 +259,8 @@ The equivalent command-line options are `--wide-view --msaa 4 --smooth60`.
 The camera shows more geometry at the sides while the interface stays centred.
 The main menu's animated tunnel fills the wider view. The in-game picker lets you switch files with Left and Right, then confirm with A.
 A star marks an existing file. The launcher’s Saves tab chooses the initial highlight.
-Quick launches use temporary saves. To transfer progress, close the game and copy
-the desired Slot-N.sav file between save directories. Use Open folder on desktop.
-Outside RecompLauncher, the launcher imports an existing legacy save into an empty first slot and keeps the original.
+Quick launches use temporary saves. [Transfer a completed save](#windows-mods-and-saves) using the desktop launcher's backup controls.
+Outside RecompLauncher, starting a USA disc at **Main Menu** with **Save File 1** and gameplay packs off imports a compatible legacy save into an empty first slot and keeps the original VMU image. On Windows the launcher checks `%APPDATA%\dreamcomp\sonicshuffle\vmu_a1.bin`.
 Some scenes only supply graphics for the original 4:3 area. Use 4:3 for those
 scenes. MSAA falls back to a supported sample count.
 
