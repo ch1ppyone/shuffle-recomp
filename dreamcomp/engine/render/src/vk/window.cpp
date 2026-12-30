@@ -924,9 +924,8 @@ bool Window::begin_frame(std::uint32_t& image_index, VkCommandBuffer& cmd) {
     vkWaitForFences(ctx_.device(), 1, &fences_[frame_], VK_TRUE, UINT64_MAX);
     const VkResult r = vkAcquireNextImageKHR(ctx_.device(), swapchain_, UINT64_MAX,
                                              acquired_[frame_], VK_NULL_HANDLE, &image_index);
-    // SUBOPTIMAL still acquired the image and will signal the semaphore: carry on with this frame
-    // (vkQueuePresentKHR reports it again and the swapchain is rebuilt then). Returning here left
-    // the semaphore signalled with nobody waiting, and its next use was a validation error.
+    // SUBOPTIMAL still acquired the image and will signal the semaphore. Finish this frame
+    // before handling the presentation result so the semaphore is consumed.
     if (r == VK_ERROR_OUT_OF_DATE_KHR)
         return false;
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
@@ -990,6 +989,12 @@ bool Window::end_frame(std::uint32_t image_index) {
     const VkResult r = vkQueuePresentKHR(ctx_.queue(), &pi);
     last_presented_ = image_index;
     frame_ = (frame_ + 1) % kFramesInFlight;
+#if defined(__ANDROID__)
+    // A rotated Android display can report SUBOPTIMAL on every successful presentation
+    // with our identity transform. begin_frame checks the pixel size on every frame.
+    if (r == VK_SUBOPTIMAL_KHR)
+        return true;
+#endif
     return r == VK_SUCCESS;
 }
 

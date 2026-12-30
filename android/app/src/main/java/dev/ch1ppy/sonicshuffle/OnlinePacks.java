@@ -8,7 +8,7 @@ import java.util.Locale;
 
 /** SS31 covers the exact native client and mounted files. Visual HD selection does not change it. */
 final class OnlinePacks {
-    private static final String NATIVE_CLIENT_SHA="e3250ee4df27c2eaa2c46f0723875794328cca5ccbddb1a01d41eded9c6e75bf";
+    private static final String NATIVE_CLIENT_SHA="d8c871e3f298695c48ae70393cf8848c331479c00287e3b23f9c4738d617bb4b";
     private static final String CLIENT_SHA="4fb6778832d89bcaac5cb32281c898677f6fef227696f8ffb3911eff34b340f8";
     private static final String CLEAN_CLIENT_SHA="8f2b7da4561df4e2a363293fa4b7ec2ca10e8f76b5f5858c5b40ed0e48b5df9c";
     private static final String[] BANKS={"SpaceCatalog.txt","MAPDATA","Light","Bestiary","Players",
