@@ -1,5 +1,7 @@
 # Android arm64
 
+The launcher and game run in landscape. Rotate the device 180° to switch sides.
+
 Use JDK 17, Android SDK Platform 35, NDK 28.2.13676358, SDK CMake 3.31.6 and the desktop build prerequisites in [BUILD.md](../docs/BUILD.md), including glslc. Set `ANDROID_HOME` and `JAVA_HOME`. Run the following commands from the USA checkout after extracting your own disc with `dc.py setup`.
 
 ```sh

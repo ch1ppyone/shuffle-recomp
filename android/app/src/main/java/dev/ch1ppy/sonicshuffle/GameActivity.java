@@ -82,7 +82,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        // Keep the user's orientation. The layout listener fits the surface after rotation.
+        // Keep the manifest's sensorLandscape setting when SDL creates its window.
     }
 
     @Override

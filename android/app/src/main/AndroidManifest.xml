@@ -26,6 +26,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="sensorLandscape"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
@@ -38,17 +39,20 @@
         <!-- SDL handles Back with onBackPressed before Android 13. -->
         <activity
             android:name=".GameActivity"
+            android:screenOrientation="sensorLandscape"
             tools:targetApi="33"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <activity
             android:name=".RoomActivity"
+            android:screenOrientation="sensorLandscape"
             android:exported="false"
             android:process=":station"
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" />
         <activity
             android:name=".ModActivity"
+            android:screenOrientation="sensorLandscape"
             tools:targetApi="33"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
